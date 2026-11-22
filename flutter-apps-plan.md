@@ -50,9 +50,19 @@ and on a real iPhone logged in through Supabase against the backend on a Mac ove
    Endpoints are added like API keys (a name, a base URL, an optional key); local models cost $0. They run on the
    loop's whole-file path first, which works with any model; tool calling per model after. Measure how far a free
    coder model (Qwen2.5-Coder 14-32B) gets with the SWE-bench harness.
-4. **Releases.** A Flutter fix or workaround for `flutter run --release` on iOS looking in `build/ios/iphoneos` while
+4. **Claude Code as a model choice.** The model dropdown offers API models (pay per use, the user's or the server's
+   key) and "Claude Code (your subscription)". A fix step with Claude Code runs the user's installed CLI headless
+   (`claude -p --output-format json --model ...`, file edits allowed in that repo only, in the sandbox when the
+   session has one); Loop Runner keeps the loop around it: the test command, retries with the failure, the cascade,
+   review and approval steps, limits, the live map. Cost and tokens come from Claude Code's JSON output. Each user
+   runs on their own Claude Code login: fine locally and for anyone who downloads it, never a hosted server running
+   other people's sessions on one subscription (that path uses API keys). Shares its plumbing with item 3.
+5. **Loop Runner as an MCP server for Claude Code.** Tools such as start a session (repo, task, model, pipeline),
+   list sessions, a session's status and diff, approve or reject, so from Claude Code one can say "run the cascade
+   on this repo" or "what is waiting for me?". Same auth as the app: anonymous locally, a token when login is on.
+6. **Releases.** A Flutter fix or workaround for `flutter run --release` on iOS looking in `build/ios/iphoneos` while
    Xcode writes `build/ios/Release-iphoneos` (today: `xcrun devicectl device install app`).
-5. **Database upgrades.** The backend creates missing tables but never adds columns, so an old `loop_runner.db` breaks
+7. **Database upgrades.** The backend creates missing tables but never adds columns, so an old `loop_runner.db` breaks
    on new fields (it happened with `session.user_id`). Add migrations, or at least a clear startup error.
 
 **Phase 3: desktop local mode, and signed releases.** The desktop app starts a local backend (Docker Compose, or a

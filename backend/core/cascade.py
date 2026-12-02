@@ -23,6 +23,7 @@ import uuid
 
 from sqlmodel import select
 
+from core.claude_code import is_claude_code, to_claude_code
 from core.fix_review import REVIEWER_MODEL, edited_tests, review_fix
 from core.pipeline import DONE, Pipeline, Step, load as load_pipeline, resolve as resolve_model
 from core.loop import MAX_SESSION_COST_USD, BroadcastFn, _fail_session, _mark_session_failed, _running, run_loop
@@ -59,6 +60,8 @@ def _changed_files(diff: str) -> list[str]:
 
 def cascade_problem(model: str) -> str | None:
     """Why a session can't run the cascade with this main model, or None."""
+    if is_claude_code(model):
+        return None if model != "claude-code-haiku" else "The cascade starts with Claude Code on Haiku, so pick Sonnet or Opus."
     if model == CHEAP_MODEL:
         return f"The cascade starts with {CHEAP_MODEL}, so pick a stronger main model to escalate to."
     if _provider_for(model) != _provider_for(CHEAP_MODEL):
@@ -306,6 +309,8 @@ async def run_cascade(session_id: str, broadcast_fn: BroadcastFn, user_api_key: 
         await fail("Commit or stash your changes first: the cascade undoes the cheap model's attempt by resetting to "
                    "the last commit, which would lose them.")
         return
+    if is_claude_code(model):
+        cheap_model = "claude-code-haiku"
     run = _Run(session_id, broadcast_fn, user_api_key, loop_options, repo, spec, model, cheap_model, limit, base,
                _untracked(repo))
     # Which pipeline this session runs, saved for the page's map (the sessions table has no column for it)
@@ -317,7 +322,10 @@ async def run_cascade(session_id: str, broadcast_fn: BroadcastFn, user_api_key: 
         current = pipeline.start
         while current != DONE:
             step = pipeline.steps[current]
-            outcome = await _KINDS[step.kind](run, step, resolve_model(step.model, cheap_model, model))
+            step_model = resolve_model(step.model, cheap_model, model)
+            if is_claude_code(model):
+                step_model = to_claude_code(step_model)  # the whole pipeline on the person's own login
+            outcome = await _KINDS[step.kind](run, step, step_model)
             current = step.after(outcome)
         # The last fix's pass or fail, held back while later steps might still run, ends the session; a pipeline
         # with no fix step ends with its last command's result

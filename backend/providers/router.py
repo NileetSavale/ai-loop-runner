@@ -4,10 +4,11 @@ from .anthropic import AnthropicProvider
 from .openai import OpenAIProvider
 from .gemini import GeminiProvider, vertex_enabled
 from .mistral import MistralProvider
+from .claude_code import ClaudeCodeProvider
 
 
 def _provider_for(model: str) -> str:
-    if model == "claude-code":        return "claude-code"
+    if model.startswith("claude-code"): return "claude-code"
     if model.startswith("claude"):    return "anthropic"
     if model.startswith("gpt"):       return "openai"
     if model.startswith("gemini"):    return "google"
@@ -38,7 +39,7 @@ def get_provider(model: str, user_api_key: str | None = None) -> LLMProvider:
     """
     provider_name = _provider_for(model)
     if provider_name == "claude-code":
-        raise ValueError("Claude Code only does fix steps. Reviews, tests and audits need an API model.")
+        return ClaudeCodeProvider()  # the person's own Claude Code login, no key
     if provider_name == "google" and not user_api_key and vertex_enabled():
         return GeminiProvider(api_key="")  # Vertex AI, billed to the Google Cloud project
     key = user_api_key or _PLATFORM_KEYS.get(provider_name, "")

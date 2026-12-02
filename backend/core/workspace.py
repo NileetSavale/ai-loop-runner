@@ -21,10 +21,11 @@ from pathlib import Path
 from sqlmodel import select
 
 from core.cascade import run_cascade
+from core.pull_request import open_pull_request
 from core.loop import BroadcastFn, _fail_session, _mark_session_failed, _running, run_loop
 from core.sandbox import SandboxError, sandbox_for
 from database import get_session as db_session
-from models import Session, SessionEvent
+from models import Session, SessionEvent, Task
 
 WORKSPACES = Path(os.getenv("WORKSPACES_DIR", str(Path.home() / ".loop-runner" / "workspaces")))
 HOSTED = os.getenv("LOOP_RUNNER_HOSTED") == "1"
@@ -117,8 +118,9 @@ def diff(repo: str, base: str) -> str:
 
 
 async def run_session(session_id: str, broadcast_fn: BroadcastFn, cascade: bool = False, sandboxed: bool = False,
-                      **options):
-    """Install the repo's dependencies in a sandbox if asked, then run the loop or the cascade in it."""
+                      open_pr: bool = False, **options):
+    """Install the repo's dependencies in a sandbox if asked, then run the loop or the cascade in it.
+    open_pr: a passed session ends as a pull request (core/pull_request.py)."""
     if sandboxed:
         with db_session() as db:
             repo = db.get(Session, session_id).repo_path
@@ -141,6 +143,27 @@ async def run_session(session_id: str, broadcast_fn: BroadcastFn, cascade: bool 
             return
         options["sandbox"] = sandbox
     await (run_cascade if cascade else run_loop)(session_id, broadcast_fn, **options)
+    if open_pr:
+        await _pull_request(session_id, broadcast_fn)
+
+
+async def _pull_request(session_id: str, broadcast_fn: BroadcastFn):
+    with db_session() as db:
+        session = db.get(Session, session_id)
+        task = db.exec(select(Task).where(Task.session_id == session_id)).first()
+        if session.status != "passed":
+            return
+        repo, spec = session.repo_path, task.spec if task else ""
+        title = task.title if task else session.name
+        body = (f"{spec}\n\n---\nMade by Loop Runner ({session.model}) in {session.total_iterations} attempt(s), "
+                f"checked with `{session.verify_command}`. Review before merging.")
+    base = base_commit(session_id)
+    url, note = await asyncio.to_thread(open_pull_request, repo, base, session_id, title, body) if base else (None, "No starting commit recorded.")
+    data = {"url": url, "note": note}
+    with db_session() as db:
+        db.add(SessionEvent(session_id=session_id, kind="pull_request", data=json.dumps(data)))
+        db.commit()
+    await broadcast_fn({"event": "pull_request", "data": data})
 
 
 def start_session(session_id: str, broadcast_fn: BroadcastFn, cascade: bool = False, sandboxed: bool = False,

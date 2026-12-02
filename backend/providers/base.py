@@ -77,6 +77,10 @@ PRICING: dict[str, dict[str, float]] = {
     "claude-sonnet-4-6":        {"in": 3.00,   "out": 15.00},
     "claude-opus-4-8":          {"in": 5.00,   "out": 25.00},
     "claude-haiku-4-5-20251001":{"in": 1.00,   "out": 5.00},
+    # Claude Code: nothing is billed per token on a subscription; these give the API-equivalent cost, for comparison
+    "claude-code":              {"in": 2.00,   "out": 10.00},
+    "claude-code-opus":         {"in": 4.00,   "out": 20.00},
+    "claude-code-haiku":        {"in": 0.10,   "out": 0.50},
     # OpenAI
     "gpt-4o":                   {"in": 2.50,   "out": 10.00},
     "gpt-4o-mini":              {"in": 0.15,   "out": 0.60},
@@ -116,7 +120,9 @@ SUPPORTED_MODELS = {
     ],
     # The person's own Claude Code login, run on their machine (core/claude_code.py). Fix steps only; no API key.
     "claude-code": [
-        {"id": "claude-code", "name": "Claude Code (your subscription)"},
+        {"id": "claude-code",       "name": "Claude Code: Sonnet (your subscription)"},
+        {"id": "claude-code-opus",  "name": "Claude Code: Opus (your subscription)"},
+        {"id": "claude-code-haiku", "name": "Claude Code: Haiku (your subscription)"},
     ],
 }
 

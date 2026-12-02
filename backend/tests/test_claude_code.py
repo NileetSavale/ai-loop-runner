@@ -65,3 +65,49 @@ def test_never_uses_an_api_key(tmp_path, monkeypatch):
     )))
     asyncio.run(run_agent("x", "claude-code", tools=RepoTools(str(repo), "true")))
     assert (repo / "app.py").read_text() == "none"
+
+
+def test_pipeline_models_move_to_claude_code():
+    from core.claude_code import to_claude_code
+    assert to_claude_code("claude-haiku-5-5") == "claude-code-haiku"
+    assert to_claude_code("claude-sonnet-5-5") == "claude-code"
+    assert to_claude_code("claude-opus-4-8") == "claude-code-opus"
+    assert to_claude_code("claude-code-opus") == "claude-code-opus"
+    assert to_claude_code("gpt-4o") == "gpt-4o"  # only Anthropic models move
+
+
+def test_cascade_allows_claude_code():
+    from core.cascade import cascade_problem
+    assert cascade_problem("claude-code") is None
+    assert cascade_problem("claude-code-haiku") is not None
+
+
+def test_reviewer_provider_runs_without_tools_or_repo(tmp_path, monkeypatch):
+    import json
+    from core import claude_code as core_mod
+    seen = tmp_path / "args.json"
+    fake = tmp_path / "fake_claude.py"
+    fake.write_text(f"#!{sys.executable}\nimport json, sys, os\n"
+                    f"json.dump({{'argv': sys.argv[1:], 'cwd': os.getcwd()}}, open({str(seen)!r}, 'w'))\n"
+                    "print(json.dumps({'result': 'ACCEPT', 'is_error': False, 'usage': {'input_tokens': 3, 'output_tokens': 1}}))\n")
+    fake.chmod(fake.stat().st_mode | stat.S_IEXEC)
+    monkeypatch.setattr(core_mod, "CLAUDE_BIN", str(fake))
+    from providers.router import get_provider
+    result = asyncio.run(get_provider("claude-code").complete("You review.", "the diff", "claude-code"))
+    call = json.loads(seen.read_text())
+    assert result.text == "ACCEPT" and result.input_tokens == 3
+    assert call["argv"][call["argv"].index("--tools") + 1] == ""
+    assert call["argv"][call["argv"].index("--model") + 1] == "sonnet"
+    assert not os.path.exists(call["cwd"])  # an empty folder, removed afterwards
+
+
+def test_scout_is_read_only(tmp_path, monkeypatch):
+    import json
+    repo = _repo(tmp_path)
+    seen = tmp_path / "args.json"
+    monkeypatch.setattr(claude_code, "CLAUDE_BIN", _fake_claude(tmp_path, f"json.dump(sys.argv[1:], open({str(seen)!r}, 'w'))"))
+    asyncio.run(run_agent("look", "claude-code-haiku", tools=RepoTools(str(repo), "", read_only=True), system_prompt="You scout."))
+    argv = json.loads(seen.read_text())
+    assert argv[argv.index("--allowedTools") + 1] == "Read,Glob,Grep"
+    assert argv[argv.index("--append-system-prompt") + 1] == "You scout."
+    assert argv[argv.index("--model") + 1] == "haiku"

@@ -114,6 +114,10 @@ SUPPORTED_MODELS = {
         {"id": "mistral-large-latest", "name": "Mistral Large"},
         {"id": "mistral-small-latest", "name": "Mistral Small"},
     ],
+    # The person's own Claude Code login, run on their machine (core/claude_code.py). Fix steps only; no API key.
+    "claude-code": [
+        {"id": "claude-code", "name": "Claude Code (your subscription)"},
+    ],
 }
 
 

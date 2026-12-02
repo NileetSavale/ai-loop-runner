@@ -1,6 +1,7 @@
 import json
 import re
 from dataclasses import dataclass, field
+from core.claude_code import MODEL_ID as CLAUDE_CODE, run_claude_code
 from core.edits import FileEdit, resolve_in_repo  # noqa: F401 (resolve_in_repo is imported from here elsewhere)
 from core.token_sources import EARLIER_REPLIES, SYSTEM, merge_sizes, prompt_sources, reply_sources, turn_sources
 from core.tools import LOOKUP_SCHEMA, READ_ONLY_TOOLS, TOOL_SCHEMAS, RepoTools
@@ -123,6 +124,10 @@ async def run_agent(
     clear_old_results: have the API clear old tool results once the request is long (CONTEXT_EDITING).
     explore_budget: after this many reads, searches and lookups with no change made, tell the model once to decide
     on a fix or say what's blocking it."""
+    if model == CLAUDE_CODE:
+        if not tools:
+            raise ValueError("Claude Code works in a repo, so this step needs one.")
+        return await run_claude_code(prompt, tools, history, on_token, on_event)
     provider = get_provider(model, user_api_key)
     if tools and provider.supports_tools:
         return await _run_tool_agent(provider, prompt, model, tools, on_token, max_cost_usd, on_event, add_tests, history,

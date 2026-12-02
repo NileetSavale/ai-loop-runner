@@ -7,6 +7,7 @@ from .mistral import MistralProvider
 
 
 def _provider_for(model: str) -> str:
+    if model == "claude-code":        return "claude-code"
     if model.startswith("claude"):    return "anthropic"
     if model.startswith("gpt"):       return "openai"
     if model.startswith("gemini"):    return "google"
@@ -36,6 +37,8 @@ def get_provider(model: str, user_api_key: str | None = None) -> LLMProvider:
     user_api_key: decrypted BYOK key. If None, falls back to platform key.
     """
     provider_name = _provider_for(model)
+    if provider_name == "claude-code":
+        raise ValueError("Claude Code only does fix steps. Reviews, tests and audits need an API model.")
     if provider_name == "google" and not user_api_key and vertex_enabled():
         return GeminiProvider(api_key="")  # Vertex AI, billed to the Google Cloud project
     key = user_api_key or _PLATFORM_KEYS.get(provider_name, "")

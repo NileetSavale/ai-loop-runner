@@ -1,0 +1,67 @@
+"""Claude Code as the fix step: what it changed is found from git, and what it may not change is reverted."""
+import asyncio
+import os
+import stat
+import subprocess
+import sys
+
+from core import claude_code
+from core.agent import run_agent
+from core.tools import RepoTools
+
+
+def _repo(tmp_path):
+    subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+    (tmp_path / "app.py").write_text("x = 1\n")
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests" / "test_app.py").write_text("def test_x(): assert True\n")
+    subprocess.run(["git", "add", "."], cwd=tmp_path, check=True)
+    subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"], cwd=tmp_path, check=True)
+    return tmp_path
+
+
+def _fake_claude(tmp_path, script: str) -> str:
+    """A stand-in `claude` that edits files the way Claude Code would and prints stream-json."""
+    path = tmp_path.parent / f"fake_claude_{tmp_path.name}.py"
+    path.write_text(f"#!{sys.executable}\nimport json, sys, os\n{script}\n"
+                    "print(json.dumps({'type': 'assistant', 'session_id': 's1', 'message': {'content': [{'type': 'text', 'text': 'done'}]}}))\n"
+                    "print(json.dumps({'type': 'result', 'subtype': 'success', 'is_error': False, 'session_id': 's1',\n"
+                    "  'total_cost_usd': 0.12, 'result': 'Changed x.', 'usage': {'input_tokens': 10, 'output_tokens': 5}}))\n")
+    path.chmod(path.stat().st_mode | stat.S_IEXEC)
+    return str(path)
+
+
+def test_keeps_code_changes_and_reverts_existing_tests(tmp_path, monkeypatch):
+    repo = _repo(tmp_path)
+    monkeypatch.setattr(claude_code, "CLAUDE_BIN", _fake_claude(tmp_path, (
+        "open('app.py', 'w').write('x = 2\\n')\n"
+        "open('tests/test_app.py', 'w').write('')\n"          # loosening an existing test: reverted
+        "open('tests/test_new.py', 'w').write('def test_y(): pass\\n')\n"  # a new test: kept
+        "open('.env', 'w').write('SECRET=1\\n')\n"            # a secret file: removed
+    )))
+    tools = RepoTools(str(repo), "true")
+    result = asyncio.run(run_agent("make x 2", "claude-code", tools=tools))
+
+    assert sorted(result.applied) == ["app.py", "tests/test_new.py"]
+    assert (repo / "tests" / "test_app.py").read_text() == "def test_x(): assert True\n"
+    assert not (repo / ".env").exists()
+    assert any("tests/test_app.py" in n for n in result.notes)
+    assert "tests/test_new.py" in tools.added_tests
+    assert result.cost_usd == 0.12 and result.messages == [{"claude_code_session": "s1"}]
+
+
+def test_reports_a_missing_cli(tmp_path, monkeypatch):
+    repo = _repo(tmp_path)
+    monkeypatch.setattr(claude_code, "CLAUDE_BIN", _fake_claude(tmp_path, "sys.exit(3)"))
+    result = asyncio.run(run_agent("x", "claude-code", tools=RepoTools(str(repo), "true")))
+    assert result.applied == [] and any("failed to run" in n for n in result.notes)
+
+
+def test_never_uses_an_api_key(tmp_path, monkeypatch):
+    repo = _repo(tmp_path)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-test")
+    monkeypatch.setattr(claude_code, "CLAUDE_BIN", _fake_claude(tmp_path, (
+        "open('app.py', 'w').write(os.environ.get('ANTHROPIC_API_KEY', 'none'))"
+    )))
+    asyncio.run(run_agent("x", "claude-code", tools=RepoTools(str(repo), "true")))
+    assert (repo / "app.py").read_text() == "none"

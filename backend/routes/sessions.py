@@ -151,6 +151,9 @@ async def create_session(body: SessionCreate, user: dict | None = Depends(get_op
     if (body.cascade or pipeline) and uses_cheap and (problem := cascade_problem(body.model)):
         raise HTTPException(status_code=400, detail=problem)
 
+    if body.model == "claude-code" and HOSTED:
+        raise HTTPException(status_code=400, detail="Claude Code runs on your own login, so it only works in Loop Runner "
+                                                    "on your own machine. Pick an API model here.")
     uid = user_id(user) if user else None
     api_key = get_user_api_key(uid, body.model) if uid else None
     if HOSTED and api_key is None:

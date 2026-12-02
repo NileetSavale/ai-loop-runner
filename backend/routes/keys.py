@@ -36,7 +36,7 @@ def list_keys(user: dict = Depends(get_current_user)):
 
 @router.post("")
 def add_key(body: KeyCreate, user: dict = Depends(get_current_user)):
-    if body.provider not in SUPPORTED_MODELS:
+    if body.provider not in SUPPORTED_MODELS or body.provider == "claude-code":  # uses the CLI's own login
         raise HTTPException(status_code=400, detail=f"Unknown provider: {body.provider}")
 
     uid = user_id(user)

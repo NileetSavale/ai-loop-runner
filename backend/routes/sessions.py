@@ -1,4 +1,5 @@
 import asyncio
+import subprocess
 import shutil
 import uuid
 import json
@@ -13,6 +14,7 @@ from database import get_session as db_session
 from core.cascade import cascade_problem
 from core.pipeline import PipelineError, load as load_pipeline, names as pipeline_names
 from core.loop import stop_loop
+from core.local_repos import local_workspace
 from core.workspace import (HOSTED, WORKSPACES, CloneError, base_commit, clone, diff, github_repo, head, workspace,
                             owns_workspace, record, start_session)
 from core.repo_map import build_repo_map
@@ -48,6 +50,10 @@ class SessionCreate(BaseModel):
     add_tests: bool = False
     cascade: bool = False  # a cheap model tries first; see core/cascade.py
     open_pr: bool = False  # a passed session ends as a pull request (core/pull_request.py)
+    # With repo_url: a fresh worktree from a cached clone on this machine, using its own git login, no sandbox
+    # (core/local_repos.py). setup_command runs in the cached clone when its lockfiles change (npm ci).
+    local_clone: bool = False
+    setup_command: str | None = None
     pipeline: str | None = None  # a pipeline in backend/pipelines/ to run instead (core/pipeline.py); implies cascade
     model: str = "claude-sonnet-4-6"
     task: TaskCreate
@@ -163,11 +169,15 @@ async def create_session(body: SessionCreate, user: dict | None = Depends(get_op
 
     session_id = str(uuid.uuid4())
     task_id = str(uuid.uuid4())
+    if body.local_clone and (HOSTED or body.repo_url is None):
+        raise HTTPException(status_code=400, detail="local_clone needs a repo_url, and only works on your own machine.")
     if body.repo_url is not None:
         repo_path = str(WORKSPACES / session_id)
         try:
-            base = await asyncio.to_thread(clone, body.repo_url, WORKSPACES / session_id, body.branch, body.github_token)
-        except (CloneError, ValueError) as e:
+            base = (await asyncio.to_thread(local_workspace, body.repo_url, body.branch, WORKSPACES / session_id, body.setup_command)
+                    if body.local_clone else
+                    await asyncio.to_thread(clone, body.repo_url, WORKSPACES / session_id, body.branch, body.github_token))
+        except (CloneError, ValueError, subprocess.TimeoutExpired) as e:
             raise HTTPException(status_code=400, detail=str(e))
     else:
         repo_path = body.repo_path
@@ -199,7 +209,7 @@ async def create_session(body: SessionCreate, user: dict | None = Depends(get_op
 
     record(session_id, body.repo_url, body.branch, base)
     start_session(session_id, broadcast_fn, cascade=body.cascade or pipeline is not None,
-                  sandboxed=body.repo_url is not None or body.sandbox, user_api_key=api_key,
+                  sandboxed=(body.repo_url is not None and not body.local_clone) or body.sandbox, user_api_key=api_key,
                   max_cost_usd=body.max_cost_usd, add_tests=body.add_tests, use_map=True, open_pr=body.open_pr,
                   **({"pipeline": pipeline} if pipeline else {}))
     return {"id": session_id}

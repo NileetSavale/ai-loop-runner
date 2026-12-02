@@ -17,18 +17,24 @@ from routes.test_gen import router as test_gen_router
 from routes.pipelines import router as pipelines_router
 from routes.devices import router as devices_router
 from core.workspace import HOSTED
+from portal import PORTAL_ORIGINS, PortalGuard, pairing_links
 
 app = FastAPI(title="Loop Runner")
 
 # Added before CORS so CORS wraps it: browsers can't read a 429 without CORS headers
 app.add_middleware(BaseHTTPMiddleware, dispatch=rate_limit)
+LOCAL_SITE = os.getenv("CORS_ORIGIN", "http://localhost:3000")
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[os.getenv("CORS_ORIGIN", "http://localhost:3000")],
+    # The admin portal too, on this machine only: a hosted server runs on API keys and has its own login
+    allow_origins=[LOCAL_SITE, *([] if HOSTED else sorted(PORTAL_ORIGINS))],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+if not HOSTED:
+    app.add_middleware(PortalGuard, other_origins={LOCAL_SITE})  # added last, so it runs first
 
 app.include_router(sessions_router)
 app.include_router(analytics_router)
@@ -50,3 +56,5 @@ def health():
 @app.on_event("startup")
 def on_startup():
     init_db()
+    if not HOSTED:
+        print("To use this Loop Runner from the admin portal, open this link once:\n  " + "\n  ".join(pairing_links()), flush=True)

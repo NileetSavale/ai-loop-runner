@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'api.dart';
 import 'config.dart';
+import 'helper.dart';
 import 'notifications.dart';
 import 'screens/diff_screen.dart';
 import 'screens/keys_screen.dart';
@@ -19,6 +20,7 @@ final apiProvider = Provider<Api>((ref) => Api());
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  Helper.start(); // on a Mac, the app starts its own Loop Runner server if none is running
   if (Config.loginEnabled) {
     await Supabase.initialize(url: Config.supabaseUrl, publishableKey: Config.supabaseAnonKey);
   }

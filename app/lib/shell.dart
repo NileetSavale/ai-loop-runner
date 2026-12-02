@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'helper.dart';
 import 'screens/sessions_screen.dart';
 
 /// Wide enough for a sidebar and two panes.
@@ -52,6 +53,7 @@ class AppShell extends ConsumerWidget {
                     child: const Icon(Icons.add),
                   ),
                 ),
+                trailing: _isMac ? const Expanded(child: Align(alignment: Alignment.bottomCenter, child: _HelperStatus())) : null,
                 destinations: [
                   for (final s in _sections)
                     NavigationRailDestination(
@@ -137,6 +139,44 @@ class AppShell extends ConsumerWidget {
           SingleActivator(LogicalKeyboardKey(LogicalKeyboardKey.digit1.keyId + i), control: true): () => open(i),
       },
       child: Focus(autofocus: true, child: body),
+    );
+  }
+}
+
+
+/// Whether this Mac's Loop Runner server is up, and the button that pairs the admin portal with it.
+class _HelperStatus extends StatelessWidget {
+  const _HelperStatus();
+
+  @override
+  Widget build(BuildContext context) {
+    return ValueListenableBuilder<HelperState>(
+      valueListenable: Helper.state,
+      builder: (context, s, _) {
+        final color = s.running ? Colors.green : s.failed ? Theme.of(context).colorScheme.error : Colors.orange;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: SizedBox(
+            width: 92,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Tooltip(message: s.text, child: Icon(Icons.circle, size: 10, color: color)),
+                const SizedBox(height: 4),
+                Text(s.running ? 'Running' : s.failed ? 'Not running' : 'Starting',
+                    style: Theme.of(context).textTheme.labelSmall, textAlign: TextAlign.center),
+                if (s.failed)
+                  TextButton(onPressed: Helper.start, child: const Text('Retry', style: TextStyle(fontSize: 11))),
+                if (s.running)
+                  TextButton(
+                    onPressed: Helper.connectPortal,
+                    child: const Text('Connect admin portal', textAlign: TextAlign.center, style: TextStyle(fontSize: 11)),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }

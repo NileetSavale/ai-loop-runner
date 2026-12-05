@@ -109,3 +109,12 @@ def test_failing_tests_are_read_from_vitest_output():
            " FAIL  api/src/routes/groups.test.ts > members > never returns the email\nAssertionError: x\n"
            "   × members > never returns the email 3ms\n")
     assert failing_tests(out) == {"web/lib/budget.test.ts", "api/src/routes/groups.test.ts > members > never returns the email"}
+
+
+def test_lint_warnings_dont_push_errors_out_of_view():
+    from core.verifier import short_test_output, without_warnings
+    out = "\n/w/a.tsx\n  3:1  error  'x' is never reassigned  prefer-const\n  4:1  warning  'z' unused  no-unused-vars\n" + "".join(
+        f"\n/w/b{i}.ts\n  {i}:2  warning  'y' is defined but never used  no-unused-vars\n" for i in range(200)) + "\n✖ 201 problems (1 error, 200 warnings)"
+    assert "warning  'y'" not in without_warnings(out)
+    shown = short_test_output(out)
+    assert "prefer-const" in shown and "201 problems" in shown

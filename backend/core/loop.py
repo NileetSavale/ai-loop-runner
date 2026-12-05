@@ -23,7 +23,7 @@ from core.reproduce import (
 )
 from core.tester import TEST_REVIEW_SYSTEM_PROMPT, TESTER_SYSTEM_PROMPT, test_review_prompt, tester_prompt, tests_guide
 from core.tools import MAX_LISTED_FILES, MAX_TEST_OUTPUT_CHARS, RepoTools
-from core.verifier import failing_tests, run_verify, short_test_output, tail, VerifyResult
+from core.verifier import failing_tests, run_verify, short_test_output, tail, VerifyResult, without_warnings
 from core.git_ops import git_commit
 from core.mutation import check_test_strength
 from core.sandbox import Sandbox
@@ -553,7 +553,7 @@ async def run_loop(
             # Fed into the next retry, so it is cut like run_tests output: the full output once cost $0.35 on a
             # single retry. The end is kept, since that is where test runners print the summary.
             shown = (short_test_output(verify_result.output, old_failures) if short_output
-                     else tail(verify_result.output, MAX_TEST_OUTPUT_CHARS))
+                     else tail(without_warnings(verify_result.output), MAX_TEST_OUTPUT_CHARS))
             last_verify_output = "\n".join(rejected + [shown])
 
             stop_reason = None

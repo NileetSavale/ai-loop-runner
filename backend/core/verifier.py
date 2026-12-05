@@ -23,6 +23,17 @@ _FAILING_TEST = re.compile(
 # Colour codes, which pytest prints when it runs under tox or with --color=yes
 _ANSI = re.compile(r"\x1b\[[0-9;]*m")
 _PYTEST_SUMMARY = " short test summary info "
+# ESLint's per-line warnings ("  30:38  warning  ..."). A failing lint run can print dozens of them after the few
+# errors, and since agents see the end of the output, the warnings pushed the errors out of view.
+_WARNING_LINE = re.compile(r"^\s*\d+:\d+\s+warning\s")
+
+
+def without_warnings(output: str) -> str:
+    lines = [line for line in _ANSI.sub("", output).splitlines() if not _WARNING_LINE.search(line)]
+    # A file heading left with nothing under it (its lines were all warnings) goes too
+    kept = "\n".join(line for i, line in enumerate(lines)
+                      if not (line.startswith("/") and not (lines[i + 1:i + 2] or [""])[0].startswith((" ", "\t"))))
+    return re.sub(r"\n{3,}", "\n\n", kept)
 
 
 def failing_tests(output: str) -> set[str]:
@@ -60,7 +71,7 @@ def short_test_output(output: str, old_failures: set[str] = frozenset()) -> str:
             parts.append(f"Failing ({len(new)}):{listed(new)}")
         if old:
             parts.append(f"Also failing, but already failing before any change ({len(old)}):{listed(old)}")
-    kept = "\n".join(line for line in _ANSI.sub("", output).splitlines() if not _PASSED_LINE.search(line))
+    kept = "\n".join(line for line in without_warnings(output).splitlines() if not _PASSED_LINE.search(line))
     parts.append(f"End of the output:\n{tail(kept, MAX_SHORT_OUTPUT_CHARS)}")
     return "\n\n".join(parts)
 

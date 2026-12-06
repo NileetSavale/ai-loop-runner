@@ -50,6 +50,17 @@ def test_keeps_code_changes_and_reverts_existing_tests(tmp_path, monkeypatch):
     assert result.cost_usd == 0.12 and result.messages == [{"claude_code_session": "s1"}]
 
 
+def test_deletes_code_but_not_existing_tests(tmp_path, monkeypatch):
+    repo = _repo(tmp_path)
+    monkeypatch.setattr(claude_code, "CLAUDE_BIN", _fake_claude(tmp_path, (
+        "os.remove('app.py'); os.remove('tests/test_app.py')\n"
+    )))
+    result = asyncio.run(run_agent("remove dead code", "claude-code", tools=RepoTools(str(repo), "true")))
+
+    assert result.applied == ["app.py"] and not (repo / "app.py").exists()
+    assert (repo / "tests" / "test_app.py").read_text() == "def test_x(): assert True\n"
+
+
 def test_reports_a_missing_cli(tmp_path, monkeypatch):
     repo = _repo(tmp_path)
     monkeypatch.setattr(claude_code, "CLAUDE_BIN", _fake_claude(tmp_path, "sys.exit(3)"))

@@ -207,6 +207,13 @@ def _mark_session_failed(session_id: str, reason: str):
 
 
 async def _fail_session(session_id: str, broadcast_fn: BroadcastFn, reason: str):
+    # Saved too, so GET /sessions/{id}/events can say why (the Jira app reads it); best-effort like the status
+    try:
+        with db_session() as db:
+            db.add(SessionEvent(session_id=session_id, kind="failed", data=json.dumps({"reason": reason[-2000:]})))
+            db.commit()
+    except Exception:
+        pass
     # verify_output is what the UI displays, so the reason is visible without a frontend change
     await broadcast_fn({"event": "verify_output", "data": {"output": reason, "passed": False}})
     await broadcast_fn({"event": "session_complete", "data": {"status": "failed", "error": reason}})

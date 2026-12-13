@@ -107,6 +107,11 @@ export function createApi(base: string, getToken: () => Promise<string>) {
       save: (name: string, doc: PipelineDoc) => put<Pipeline>(`/pipelines/${encodeURIComponent(name)}`, doc),
       delete: (name: string) => del(`/pipelines/${encodeURIComponent(name)}`),
     },
+    jira: {
+      code: () => post<{ code: string; expires_at: string }>("/integrations/jira/code", {}),
+      links: () => get<{ id: string; site: string; created_at: string }[]>("/integrations/jira"),
+      unlink: (id: string) => del(`/integrations/jira/${id}`),
+    },
     chat: {
       list: () => get<ChatSession[]>("/chat-sessions"),
       get: (id: string) => get<ChatSessionDetail>(`/chat-sessions/${id}`),

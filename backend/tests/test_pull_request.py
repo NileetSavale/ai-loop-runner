@@ -54,3 +54,12 @@ def test_no_commits_no_pull_request(tmp_path, monkeypatch):
     repo, _ = _setup(tmp_path, monkeypatch)
     url, note = open_pull_request(str(repo), _git(repo, "rev-parse", "HEAD"), "abcdef1234", "x", "y")
     assert url is None and "Nothing was committed" in note
+
+
+def test_a_persons_token_opens_the_pull_request_instead_of_the_machines_login():
+    import base64
+    from core.pull_request import _token_env
+    env = _token_env("github_pat_abc")
+    assert env["GH_TOKEN"] == "github_pat_abc"  # gh
+    assert env["GIT_CONFIG_KEY_0"] == "http.https://github.com/.extraheader"  # git push, to github.com only
+    assert base64.b64encode(b"x-access-token:github_pat_abc").decode() in env["GIT_CONFIG_VALUE_0"]

@@ -7,6 +7,8 @@ const PROVIDERS = [
   { id: "openai",    name: "OpenAI",    placeholder: "sk-..." },
   { id: "google",    name: "Google",    placeholder: "AIza..." },
   { id: "mistral",   name: "Mistral",   placeholder: "..." },
+  // Not a model key: lets your sessions clone your private repos and open pull requests on them
+  { id: "github",    name: "GitHub (fine-grained token: Contents and Pull requests, read and write)", placeholder: "github_pat_..." },
 ];
 
 interface StoredKey { id: string; provider: string; label: string; created_at: string }

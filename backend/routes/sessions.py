@@ -20,7 +20,7 @@ from core.workspace import (HOSTED, WORKSPACES, CloneError, base_commit, clone, 
 from core.repo_map import build_repo_map
 from routes.ws import broadcast
 from auth import get_optional_user, get_current_user, user_id
-from routes.keys import get_user_api_key
+from routes.keys import get_user_api_key, get_user_github_token
 from providers.base import SUPPORTED_MODELS
 from providers.router import _provider_for
 import os
@@ -179,7 +179,8 @@ async def create_session(body: SessionCreate, user: dict | None = Depends(get_op
         try:
             base = (await asyncio.to_thread(local_workspace, body.repo_url, body.branch, WORKSPACES / session_id, body.setup_command)
                     if body.local_clone else
-                    await asyncio.to_thread(clone, body.repo_url, WORKSPACES / session_id, body.branch, body.github_token))
+                    await asyncio.to_thread(clone, body.repo_url, WORKSPACES / session_id, body.branch,
+                                            body.github_token or get_user_github_token(uid)))
         except (CloneError, ValueError, subprocess.TimeoutExpired) as e:
             raise HTTPException(status_code=400, detail=str(e))
     else:

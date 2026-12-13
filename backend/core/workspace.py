@@ -153,12 +153,14 @@ async def _pull_request(session_id: str, broadcast_fn: BroadcastFn):
         task = db.exec(select(Task).where(Task.session_id == session_id)).first()
         if session.status != "passed":
             return
-        repo, spec = session.repo_path, task.spec if task else ""
+        repo, spec, owner = session.repo_path, task.spec if task else "", session.user_id
         title = task.title if task else session.name
         body = (f"{spec}\n\n---\nMade by Loop Runner ({session.model}) in {session.total_iterations} attempt(s), "
                 f"checked with `{session.verify_command}`. Review before merging.")
     base = base_commit(session_id)
-    url, note = await asyncio.to_thread(open_pull_request, repo, base, session_id, title, body) if base else (None, "No starting commit recorded.")
+    from routes.keys import get_user_github_token  # the owner's token opens it on their repos
+    token = get_user_github_token(owner)
+    url, note = await asyncio.to_thread(open_pull_request, repo, base, session_id, title, body, token) if base else (None, "No starting commit recorded.")
     data = {"url": url, "note": note}
     with db_session() as db:
         db.add(SessionEvent(session_id=session_id, kind="pull_request", data=json.dumps(data)))

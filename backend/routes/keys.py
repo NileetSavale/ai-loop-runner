@@ -36,7 +36,8 @@ def list_keys(user: dict = Depends(get_current_user)):
 
 @router.post("")
 def add_key(body: KeyCreate, user: dict = Depends(get_current_user)):
-    if body.provider not in SUPPORTED_MODELS or body.provider == "claude-code":  # uses the CLI's own login
+    # "github": a token for cloning private repos and opening pull requests on them (get_user_github_token)
+    if (body.provider not in SUPPORTED_MODELS and body.provider != "github") or body.provider == "claude-code":  # uses the CLI's own login
         raise HTTPException(status_code=400, detail=f"Unknown provider: {body.provider}")
 
     uid = user_id(user)
@@ -83,4 +84,13 @@ def get_user_api_key(uid: str, model: str) -> str | None:
         key = db.exec(
             select(ApiKey).where(ApiKey.user_id == uid, ApiKey.provider == provider)
         ).first()
+    return decrypt(key.encrypted_key) if key else None
+
+
+def get_user_github_token(uid: str | None) -> str | None:
+    """A person's GitHub token, for their sessions' clones and pull requests; None leaves the server's own login."""
+    if not uid:
+        return None
+    with db_session() as db:
+        key = db.exec(select(ApiKey).where(ApiKey.user_id == uid, ApiKey.provider == "github")).first()
     return decrypt(key.encrypted_key) if key else None

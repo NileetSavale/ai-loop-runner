@@ -142,3 +142,27 @@ export interface ChatMessage {
 export interface ChatSessionDetail extends ChatSession {
   messages: ChatMessage[];
 }
+
+// A pipeline as GET /pipelines lists it (backend/core/pipeline.py to_json); error when it doesn't load
+export interface PipelineStep {
+  id: string;
+  kind: "scout" | "fix" | "review" | "command" | "approve";
+  model: string | null;
+  edges: Record<string, string>;
+  options: Record<string, unknown>;
+}
+export interface Pipeline {
+  name: string;
+  description?: string;
+  start?: string;
+  built_in?: boolean;
+  owned?: boolean;
+  steps?: PipelineStep[];
+  error?: string;
+}
+// The shape PUT /pipelines/{name} takes, the same as a pipelines/*.yaml file
+export interface PipelineDoc {
+  description?: string;
+  start: string;
+  steps: Record<string, Record<string, unknown>>;
+}

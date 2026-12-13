@@ -1,4 +1,4 @@
-import type { AgentEvent, RepoMap, Session, SessionDetail, AnalyticsSummary, ChatSession, ChatSessionDetail } from "./types";
+import type { AgentEvent, RepoMap, Session, SessionDetail, AnalyticsSummary, ChatSession, ChatSessionDetail, Pipeline, PipelineDoc } from "./types";
 
 const BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -36,6 +36,17 @@ export function createApi(base: string, getToken: () => Promise<string>) {
 
   async function del(path: string): Promise<void> {
     await fetch(`${base}${path}`, { method: "DELETE", headers: await authHeaders() });
+  }
+
+  // The server's reason when it refuses ({"detail": "..."}), else the status
+  async function put<T>(path: string, body: unknown): Promise<T> {
+    const res = await fetch(`${base}${path}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", ...await authHeaders() },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => null))?.detail ?? `Error ${res.status}`);
+    return res.json();
   }
 
   return {
@@ -90,6 +101,11 @@ export function createApi(base: string, getToken: () => Promise<string>) {
       models: () => get<Record<string, { id: string; name: string }[]>>("/keys/models"),
       add: (body: { provider: string; api_key: string; label?: string }) => post<{ id: string; provider: string }>("/keys", body),
       delete: (id: string) => del(`/keys/${id}`),
+    },
+    pipelines: {
+      list: () => get<Pipeline[]>("/pipelines"),
+      save: (name: string, doc: PipelineDoc) => put<Pipeline>(`/pipelines/${encodeURIComponent(name)}`, doc),
+      delete: (name: string) => del(`/pipelines/${encodeURIComponent(name)}`),
     },
     chat: {
       list: () => get<ChatSession[]>("/chat-sessions"),

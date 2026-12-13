@@ -15,6 +15,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <Link href="/" className="font-semibold text-gray-900">Loop Runner</Link>
             <Link href="/chat" className="text-sm text-gray-500 hover:text-gray-900">Chat</Link>
             <Link href="/sessions" className="text-sm text-gray-500 hover:text-gray-900">Sessions</Link>
+            <Link href="/pipelines" className="text-sm text-gray-500 hover:text-gray-900">Pipelines</Link>
             <Link href="/analytics" className="text-sm text-gray-500 hover:text-gray-900">Analytics</Link>
             <div className="ml-auto flex items-center gap-3">
               <Link href="/generate" className="bg-indigo-600 text-white text-sm px-3 py-1.5 rounded hover:bg-indigo-700">

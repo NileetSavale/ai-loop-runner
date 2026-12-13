@@ -74,6 +74,12 @@ def test_handover_passes_findings_and_facts_but_not_a_verdict():
     assert "earlier attempt" not in handover("Fix f.", NOTES)
 
 
+def test_a_persons_rejection_is_handed_over_as_an_instruction_not_a_judgement():
+    text = handover("Fix f.", NOTES, "tried x", "Use toFixed instead", by_person=True)
+    assert "turned down" in text and "Do what they asked" in text and "Use toFixed instead" in text
+    assert "whether the reviewer is right" not in text
+
+
 def test_changed_functions_reads_hunk_headers():
     diff = ("diff --git a/a.py b/a.py\n--- a/a.py\n+++ b/a.py\n@@ -1,2 +1,2 @@ def f(x):\n-    return x + 2\n+    return x + 1\n"
             "diff --git a/b.py b/b.py\n--- a/b.py\n+++ b/b.py\n@@ -5 +5 @@ class Thing:\n-a\n+b\n")

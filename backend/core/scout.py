@@ -68,11 +68,16 @@ def tried_summary(changed: dict[str, list[str]], failing: list[str], broken: lis
     return "\n\n".join(parts)
 
 
-def handover(task: str, notes: str, tried: str | None = None, rejected: str | None = None) -> str:
+def handover(task: str, notes: str, tried: str | None = None, rejected: str | None = None, by_person: bool = False) -> str:
     """The task as the next model sees it: the original text, then what is already known. rejected: the attempt
-    passed the tests but a reviewer turned it down, for this reason."""
+    passed the tests but was turned down, for this reason; by_person: by a person on the team (an instruction to
+    follow) rather than the reviewer model (a judgement to weigh)."""
     text = f"{task}\n\n## Notes from a teammate who explored the repo\n{notes}"
-    if tried and rejected:
+    if tried and rejected and by_person:
+        text += ("\n\n## A teammate's earlier attempt, which a person on the team turned down\nIt passed the tests, but "
+                 f"they said: {rejected}\nIts changes have been undone. Do what they asked. This is what it tried:"
+                 f"\n\n{tried}")
+    elif tried and rejected:
         text += ("\n\n## A teammate's earlier attempt, which a reviewer rejected\nIt passed the tests, but the reviewer "
                  f"said: {rejected}\nIts changes have been undone. This is what it tried; whether the reviewer is right "
                  f"is for you to judge.\n\n{tried}")

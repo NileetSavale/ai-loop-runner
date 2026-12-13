@@ -147,6 +147,7 @@ class _Run:
     last_output: str = ""
     diff: str | None = None
     rejected: str | None = None
+    rejected_by_person: bool = False  # the last rejection was a person's (an instruction), not the reviewer's
     command_passed: bool | None = None  # the last command step's result
 
     @property
@@ -194,9 +195,10 @@ async def _fix(run: _Run, step: Step, model: str) -> str:
         with db_session() as db:
             earlier = len(db.exec(select(Iteration).where(Iteration.session_id == run.session_id)).all())
         await run.step({"step": step.id, "model": model, "cheap_iterations": earlier,
-                        "reason": f"the reviewer rejected its fix: {run.rejected}" if run.rejected
+                        "reason": (f"{'a person' if run.rejected_by_person else 'the reviewer'} turned its fix down: "
+                                   f"{run.rejected}") if run.rejected
                         else "its fix didn't pass the tests"})
-        spec = handover(run.spec, run.notes or "", tried, run.rejected)
+        spec = handover(run.spec, run.notes or "", tried, run.rejected, run.rejected_by_person)
         _update(run.session_id, model=model, status="running", completed_at=None, spec=spec)
     else:
         announce = {"step": step.id, "model": model}
@@ -222,6 +224,7 @@ async def _review(run: _Run, step: Step, model: str) -> str:
     await run.step({"step": "reviewed", "model": model, "accept": verdict["accept"], "why": verdict["why"],
                     "edited_tests": edited_tests(diff), "cost_usd": verdict["cost_usd"]})
     run.rejected = None if verdict["accept"] else verdict["why"]
+    run.rejected_by_person = False
     return "on_accept" if verdict["accept"] else "on_reject"
 
 
@@ -276,6 +279,7 @@ async def _approve(run: _Run, step: Step, model: str) -> str:
     note = (answer.get("note") or "").strip()
     await run.step({"step": "approved", "of": step.id, "accept": accept, "why": note or None})
     run.rejected = None if accept else (note or "A person rejected the fix.")
+    run.rejected_by_person = not accept
     return "on_accept" if accept else "on_reject"
 
 

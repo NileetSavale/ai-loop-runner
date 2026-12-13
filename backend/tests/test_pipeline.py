@@ -329,6 +329,28 @@ def test_the_api_takes_one_answer_for_the_step_a_session_waits_on(repo, monkeypa
     assert client.post(f"/sessions/{sid}/approval", json=answer).status_code == 409  # only once
 
 
+def test_an_answer_is_taken_while_the_run_waits_even_if_its_fix_marked_the_session_passed(repo, monkeypatch):
+
+    import json
+    import auth
+    from fastapi.testclient import TestClient
+    from core.loop import _running
+    from database import get_session as db_session
+    from main import app
+    from models import Session, SessionEvent
+    monkeypatch.setattr(auth, "ALLOW_ANONYMOUS", True)
+    client = TestClient(app)
+    sid = seed(repo)
+    with db_session() as db:
+        db.get(Session, sid).status = "passed"  # the fix step passed; the approve step waits after it
+        db.add(SessionEvent(session_id=sid, kind="cascade", data=json.dumps({"step": "ok", "step_kind": "approve", "waiting": True})))
+        db.commit()
+    answer = {"step": "ok", "accept": True}
+    assert client.post(f"/sessions/{sid}/approval", json=answer).status_code == 409  # no run going: nothing to answer
+    monkeypatch.setitem(_running, sid, object())  # the run is still going, waiting at ok
+    assert client.post(f"/sessions/{sid}/approval", json=answer).status_code == 200
+
+
 def test_notifications_go_out_for_a_session_end_and_a_wait_for_approval():
     from core.notify import message_for
     assert message_for({"event": "session_complete", "data": {"status": "passed"}}, "Fix login") == \

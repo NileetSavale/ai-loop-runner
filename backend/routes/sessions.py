@@ -13,7 +13,7 @@ from models import Session, SessionEvent, Task, Iteration
 from database import get_session as db_session
 from core.cascade import cascade_problem
 from core.pipeline import PipelineError, load as load_pipeline, names as pipeline_names
-from core.loop import stop_loop
+from core.loop import _running, stop_loop
 from core.local_repos import local_workspace
 from core.workspace import (HOSTED, WORKSPACES, CloneError, base_commit, clone, diff, github_repo, head, workspace,
                             owns_workspace, record, start_session)
@@ -123,7 +123,9 @@ async def approve_session(session_id: str, body: Approval, user: dict | None = D
     uid = user_id(user) if user else None
     with db_session() as db:
         session = _own_session(session_id, uid, db)
-        if session.status != "running" or _waiting_for(session_id, db) != body.step:
+        # A fix that passed marks the session passed before a later approve step waits, so a run still going counts
+        alive = session.status == "running" or session_id in _running
+        if not alive or _waiting_for(session_id, db) != body.step:
             raise HTTPException(status_code=409, detail=f"The session isn't waiting for an answer at {body.step!r}.")
         db.add(SessionEvent(session_id=session_id, kind="approval",
                             data=json.dumps({"step": body.step, "accept": body.accept, "note": body.note})))

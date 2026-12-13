@@ -1,0 +1,11 @@
+name: quick
+description: >
+  One cheap model fixes the task in its verify-and-retry loop, with no scout and no review. The cheapest and fastest
+  way through; best for small, well-tested changes.
+start: fix
+steps:
+  fix:
+    kind: fix
+    model: cheap
+    on_pass: done
+    on_fail: done

@@ -1,0 +1,27 @@
+name: careful
+description: >
+  The session's own (stronger) model from the start, after a scout notes the relevant code; a reviewer reads a fix that
+  passes the tests, and if it rejects the fix the same model tries once more, told what the reviewer said.
+start: scout
+steps:
+  scout:
+    kind: scout
+    model: cheap
+    budget_usd: 0.05
+    next: fix
+  fix:
+    kind: fix
+    model: main
+    on_pass: review
+    on_fail: done
+  review:
+    kind: review
+    model: claude-sonnet-5-5
+    on_accept: done
+    on_reject: retry
+  retry:
+    kind: fix
+    model: main
+    undo: true
+    on_pass: done
+    on_fail: done

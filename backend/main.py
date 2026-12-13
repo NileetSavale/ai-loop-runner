@@ -15,6 +15,7 @@ from routes.chat import router as chat_router
 from routes.keys import router as keys_router
 from routes.test_gen import router as test_gen_router
 from routes.pipelines import router as pipelines_router
+from routes.integrations import router as integrations_router
 from routes.devices import router as devices_router
 from core.workspace import HOSTED
 from portal import PORTAL_ORIGINS, PortalGuard, pairing_links
@@ -41,6 +42,7 @@ app.include_router(analytics_router)
 app.include_router(ws_router)
 app.include_router(keys_router)
 app.include_router(pipelines_router)
+app.include_router(integrations_router)
 app.include_router(devices_router)
 # Chat and test generation work on a folder on this machine, so a server other people use leaves them out
 if not HOSTED:

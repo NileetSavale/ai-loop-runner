@@ -73,6 +73,24 @@ class UserPipeline(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
 
+class JiraLink(SQLModel, table=True):
+    """A Jira site (its Forge installation) linked to a Loop Runner account: its runs are that person's."""
+    id: str = Field(primary_key=True)
+    user_id: str = Field(index=True)
+    user_label: str = ""                   # who linked it, as the person sees it (their email)
+    installation: str = Field(index=True, unique=True)  # Forge installation ARI, one account per site
+    site: str = ""                         # e.g. https://acme.atlassian.net, for the person's list
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class JiraLinkCode(SQLModel, table=True):
+    """A one-time code someone made on the website, to paste into Jira's Project settings > Loop Runner."""
+    code: str = Field(primary_key=True)
+    user_id: str
+    user_label: str = ""
+    expires_at: datetime
+
+
 class UsageEvent(SQLModel, table=True):
     id: str = Field(primary_key=True)
     user_id: str

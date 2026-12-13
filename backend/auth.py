@@ -1,6 +1,7 @@
 import os
+import secrets
 import jwt
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 
 SUPABASE_JWT_SECRET = os.getenv("SUPABASE_JWT_SECRET", "")
@@ -14,7 +15,23 @@ ALLOW_ANONYMOUS = os.getenv("ALLOW_ANONYMOUS", "").lower() == "true"
 # Supabase signup can't be enough on its own. Replace once runs are sandboxed.
 ALLOWED_USER_IDS = {u.strip() for u in os.getenv("ALLOWED_USER_IDS", "").split(",") if u.strip()}
 
+# The Loop Runner for Jira server's own credential. It never names a user: it says which Jira site a request is for
+# (X-Loop-Runner-Installation), and the site's link to an account (routes/integrations.py) decides whose it is.
+SERVICE_TOKEN = os.getenv("LOOP_RUNNER_SERVICE_TOKEN", "")
+SERVICE_USER = "service:jira"  # a site no one has linked: its sessions belong to the service
+
 security = HTTPBearer(auto_error=False)
+
+
+def is_service(token: str | None) -> bool:
+    return bool(SERVICE_TOKEN and token and secrets.compare_digest(token, SERVICE_TOKEN))
+
+
+def service_user(installation: str | None) -> dict:
+    """Whose request the Jira server is making: the account linked to that Jira site, or the service itself."""
+    from routes.integrations import linked_user
+    linked = linked_user(installation) if installation else None
+    return {"sub": linked or SERVICE_USER, "service": True, "installation": installation}
 
 
 def _signing_keys() -> jwt.PyJWKClient:
@@ -60,17 +77,27 @@ def resolve_user(token: str | None) -> dict | None:
 
 
 async def get_current_user(
+    request: Request,
     creds: HTTPAuthorizationCredentials | None = Depends(security),
 ) -> dict:
     if not creds:
         raise HTTPException(status_code=401, detail="Not authenticated")
-    return resolve_user(creds.credentials)
+    if is_service(creds.credentials):
+        return service_user(request.headers.get("x-loop-runner-installation"))
+    user = resolve_user(creds.credentials)
+    if user is None:  # only anonymous local use resolves to no one, and these routes need someone
+        raise HTTPException(status_code=401, detail="Not authenticated")
+    return user
 
 
 async def get_optional_user(
+    request: Request,
     creds: HTTPAuthorizationCredentials | None = Depends(security),
 ) -> dict | None:
-    return resolve_user(creds.credentials if creds else None)
+    token = creds.credentials if creds else None
+    if is_service(token):
+        return service_user(request.headers.get("x-loop-runner-installation"))
+    return resolve_user(token)
 
 
 def user_id(user: dict) -> str:

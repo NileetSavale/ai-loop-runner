@@ -288,6 +288,16 @@ def test_a_rejection_hands_its_note_to_the_next_step(repo, fast_approval):
     assert "Don't touch the public API" in seen[1]["spec"]
 
 
+def test_a_rejection_that_ends_the_pipeline_ends_it_turned_down_with_no_pull_request(repo, fast_approval):
+    sid = seed(repo)
+    _answer_when_waiting(sid, accept=False, note="Wrong approach")
+    document = pipeline(cheap={"kind": "fix", "model": "cheap", "on_pass": "ok", "on_fail": "done"},
+                        ok={**APPROVE, "on_reject": "done"})
+    _, steps, finals = run(sid, document, [True])
+    assert steps == ["cheap", "ok", "approved"]
+    assert finals == ["failed"]  # the tests passed, but a person said no: not passed, so no pull request
+
+
 def test_no_answer_in_time_is_a_rejection(repo, fast_approval):
     sid = seed(repo)
     document = pipeline(cheap={"kind": "fix", "model": "cheap", "on_pass": "ok", "on_fail": "done"},

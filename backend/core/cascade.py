@@ -333,6 +333,15 @@ async def run_cascade(session_id: str, broadcast_fn: BroadcastFn, user_api_key: 
             status = "passed" if run.command_passed else "failed"
             _update(session_id, status=status, completed_at=datetime.utcnow())
             run.final = {"status": status}
+        # A pipeline that ends on a rejection (a person's, or a reviewer's with nothing after it) ends turned down,
+        # whatever the tests said: a passed status would open the pull request nobody approved
+        if run.rejected and run.final and run.final.get("status") == "passed":
+            reason = f"Turned down: {run.rejected}"
+            with db_session() as db:
+                db.add(SessionEvent(session_id=session_id, kind="failed", data=json.dumps({"reason": reason})))
+                db.commit()
+            _update(session_id, status="failed", completed_at=datetime.utcnow())
+            run.final = {"status": "failed", "error": reason}
         if run.final:
             await broadcast_fn({"event": "session_complete", "data": run.final})
 

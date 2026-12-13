@@ -1,0 +1,44 @@
+name: with-approval
+description: >
+  The reviewed cascade, then a person approves the fix before the pull request. A person who turns it down says why;
+  the session's own model tries once more with that reason and asks again. A second "no" ends the run with no pull
+  request.
+start: scout
+steps:
+  scout:
+    kind: scout
+    model: cheap
+    budget_usd: 0.05
+    next: cheap
+  cheap:
+    kind: fix
+    model: cheap
+    on_pass: review
+    on_fail: escalated
+  review:
+    kind: review
+    model: claude-sonnet-5-5
+    on_accept: approve
+    on_reject: escalated
+  escalated:
+    kind: fix
+    model: main
+    undo: true
+    on_pass: approve
+    on_fail: done
+  approve:
+    kind: approve
+    timeout_hours: 24
+    on_accept: done
+    on_reject: redo
+  redo:
+    kind: fix
+    model: main
+    undo: true
+    on_pass: approve_again
+    on_fail: done
+  approve_again:
+    kind: approve
+    timeout_hours: 24
+    on_accept: done
+    on_reject: done

@@ -120,7 +120,10 @@ def parse_verdict(text: str) -> tuple[bool, str]:
             continue
         if isinstance(found, dict) and "accept" in found:
             verdict = found
-    return verdict.get("accept") is True, str(verdict.get("why") or "The reply couldn't be read.")
+    return verdict.get("accept") is True, str(verdict.get("why") or UNREADABLE)
+
+
+UNREADABLE = "The reply couldn't be read."
 
 
 async def review_fix(spec: str, diff: str, read: Callable[[str], str], note: str = "", prompt: str = "v2",
@@ -128,8 +131,17 @@ async def review_fix(spec: str, diff: str, read: Callable[[str], str], note: str
     """{"accept", "why", "cost_usd", "input_tokens", "output_tokens", "reply"}. v2 also tells the reviewer which existing
     tests the fix edits; v1 is kept as it first ran."""
     flagged = edited_tests(diff) if prompt != "v1" else None
-    reply = await get_provider(model, user_api_key).complete(
-        PROMPTS[prompt], review_prompt(spec, diff, code_context(diff, read), note, flagged), model, effort=effort)
-    accept, why = parse_verdict(reply.text)
-    return {"accept": accept, "why": why, "cost_usd": calculate_cost(model, reply.input_tokens, reply.output_tokens),
-            "input_tokens": reply.input_tokens, "output_tokens": reply.output_tokens, "reply": reply.text}
+    provider, asked = get_provider(model, user_api_key), review_prompt(spec, diff, code_context(diff, read), note, flagged)
+    cost = tokens_in = tokens_out = 0
+    # A reply without a verdict isn't a rejection: escalating on it pays for a stronger model and hands it no reason.
+    # Ask once more; only a second unreadable reply escalates.
+    for _ in range(2):
+        reply = await provider.complete(PROMPTS[prompt], asked, model, effort=effort)
+        cost += calculate_cost(model, reply.input_tokens, reply.output_tokens)
+        tokens_in, tokens_out = tokens_in + reply.input_tokens, tokens_out + reply.output_tokens
+        accept, why = parse_verdict(reply.text)
+        if why != UNREADABLE:
+            break
+        print(f"Unreadable review from {model} ({reply.output_tokens} tokens): {reply.text[:800]!r}", flush=True)
+    return {"accept": accept, "why": why, "cost_usd": cost, "input_tokens": tokens_in, "output_tokens": tokens_out,
+            "reply": reply.text}

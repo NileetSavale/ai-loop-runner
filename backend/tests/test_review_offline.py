@@ -233,3 +233,20 @@ def test_original_file_is_empty_for_a_file_the_fix_creates(monkeypatch):
         raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
     monkeypatch.setattr(urllib.request, "urlopen", urlopen)
     assert offline.original_file({"instance_id": "o__r-1", "repo": "o/r", "base_commit": "abc"}, "new.py") == ""
+
+
+def test_review_fix_asks_again_when_the_reply_has_no_verdict(monkeypatch):
+    import asyncio
+    from types import SimpleNamespace
+    import core.fix_review as fix_review
+
+    replies = iter(["I think it's fine", '{"accept": true, "why": "Does what the task asks."}'])
+
+    class Provider:
+        async def complete(self, system, prompt, model, effort=None):
+            return SimpleNamespace(text=next(replies), input_tokens=10, output_tokens=5)
+
+    monkeypatch.setattr(fix_review, "get_provider", lambda model, key=None: Provider())
+    verdict = asyncio.run(fix_review.review_fix("spec", DIFF, lambda path: ""))
+    assert (verdict["accept"], verdict["why"]) == (True, "Does what the task asks.")
+    assert verdict["input_tokens"] == 20  # both asks are charged

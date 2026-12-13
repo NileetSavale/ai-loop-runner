@@ -105,6 +105,29 @@ def test_the_api_lists_pipelines_with_their_steps_and_description(monkeypatch):
     assert client.get("/pipelines/reviewed-cascade").json() == cascade
 
 
+def test_a_persons_own_pipelines_are_theirs_alone(monkeypatch):
+    import uuid
+    import auth
+    from fastapi.testclient import TestClient
+    from main import app
+    me, other = f"user-{uuid.uuid4()}", f"user-{uuid.uuid4()}"
+    who = {"id": me}
+    monkeypatch.setattr(auth, "resolve_user", lambda token: {"sub": who["id"]} if token else None)
+    client = TestClient(app)
+    as_user = {"authorization": "Bearer t"}
+    doc = {"description": "mine", "start": "fix", "steps": {"fix": {"kind": "fix", "model": "cheap", "on_pass": "done", "on_fail": "done"}}}
+    assert client.put("/pipelines/reviewed-cascade", json=doc, headers=as_user).status_code == 422  # built in
+    saved = client.put("/pipelines/my-quick", json=doc, headers=as_user).json()
+    assert saved["name"] == "my-quick" and saved["owned"] is True
+    mine = {p["name"]: p["owned"] for p in client.get("/pipelines", headers=as_user).json()}
+    assert mine["my-quick"] is True and mine["reviewed-cascade"] is False
+    who["id"] = other  # someone else doesn't see it
+    assert "my-quick" not in {p["name"] for p in client.get("/pipelines", headers=as_user).json()}
+    assert client.delete("/pipelines/my-quick", headers=as_user).status_code == 404
+    who["id"] = me
+    assert client.delete("/pipelines/my-quick", headers=as_user).status_code == 200
+
+
 def test_the_api_refuses_a_name_that_is_not_a_pipeline_file(monkeypatch):
     import auth
     from fastapi.testclient import TestClient

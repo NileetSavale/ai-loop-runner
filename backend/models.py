@@ -64,6 +64,15 @@ class ApiKey(SQLModel, table=True):
     created_at: datetime = Field(default_factory=datetime.utcnow)
 
 
+class UserPipeline(SQLModel, table=True):
+    """A pipeline a person made on the website: theirs alone, next to the ones in backend/pipelines/."""
+    id: str = Field(primary_key=True)
+    user_id: str = Field(index=True)       # Supabase user UUID
+    name: str                              # unique per user (checked when saving)
+    document: str                          # the pipeline as JSON, the same shape as a pipelines/*.yaml file
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
 class UsageEvent(SQLModel, table=True):
     id: str = Field(primary_key=True)
     user_id: str

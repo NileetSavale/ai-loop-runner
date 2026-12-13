@@ -40,7 +40,8 @@ OUTCOMES = {"scout": ("next",), "fix": ("on_pass", "on_fail"), "review": ("on_ac
             "command": ("on_pass", "on_fail"), "approve": ("on_accept", "on_reject")}
 OPTIONS = {"scout": {"budget_usd"}, "fix": {"undo"}, "review": set(), "command": {"run"}, "approve": {"timeout_hours"}}
 NO_MODEL = {"command", "approve"}  # kinds that run no model
-BUILT_IN = {"reviewed-cascade"}  # the study's pipeline: read-only, so its results stay reproducible
+# The pipelines Loop Runner ships with: read-only, so the study's results stay reproducible and every user sees the same
+BUILT_IN = {"reviewed-cascade", "quick", "careful", "with-approval"}
 _MODELS = {m["id"] for models in SUPPORTED_MODELS.values() for m in models}
 
 
@@ -197,3 +198,66 @@ def names() -> list[str]:
 
 def resolve(model: str, cheap: str, main: str) -> str:
     return {"cheap": cheap, "main": main}.get(model, model)
+
+
+# A person's own pipelines (the website's Pipelines page), kept in the database. Theirs come first: a name they use
+# hides a server file of the same name for them only. Built-in names can't be taken.
+
+def user_names(user_id: str) -> list[str]:
+    from database import get_session
+    from models import UserPipeline
+    from sqlmodel import select
+    with get_session() as db:
+        return sorted(p.name for p in db.exec(select(UserPipeline).where(UserPipeline.user_id == user_id)))
+
+
+def load_for(name: str, user_id: str | None) -> Pipeline:
+    """The pipeline a session of this person runs: one of theirs, else one on the server."""
+    if user_id:
+        from database import get_session
+        from models import UserPipeline
+        from sqlmodel import select
+        import json
+        with get_session() as db:
+            row = db.exec(select(UserPipeline).where(UserPipeline.user_id == user_id, UserPipeline.name == name)).first()
+        if row:
+            return parse({**json.loads(row.document), "name": name}, f"your pipeline {name!r}")
+    return load(name)
+
+
+def names_for(user_id: str | None) -> list[str]:
+    return sorted(set(names()) | set(user_names(user_id) if user_id else []))
+
+
+def save_for(user_id: str, name: str, doc: dict) -> Pipeline:
+    """Check a pipeline and keep it as this person's. Same rules as save(): a slug name, never a built-in one."""
+    import json
+    import uuid
+    from datetime import datetime
+    from database import get_session
+    from models import UserPipeline
+    from sqlmodel import select
+    if not NAME.match(name):
+        raise PipelineError("the name must be 1-40 lowercase letters, digits and hyphens, starting with a letter or digit")
+    if name in BUILT_IN:
+        raise PipelineError(f"{name!r} is built in and read-only; save a copy under another name")
+    pipeline = parse({**doc, "name": name}, f"your pipeline {name!r}")
+    with get_session() as db:
+        row = db.exec(select(UserPipeline).where(UserPipeline.user_id == user_id, UserPipeline.name == name)).first()
+        row = row or UserPipeline(id=str(uuid.uuid4()), user_id=user_id, name=name, document="")
+        row.document, row.updated_at = json.dumps(document(pipeline)), datetime.utcnow()
+        db.add(row)
+        db.commit()
+    return pipeline
+
+
+def delete_for(user_id: str, name: str) -> None:
+    from database import get_session
+    from models import UserPipeline
+    from sqlmodel import select
+    with get_session() as db:
+        row = db.exec(select(UserPipeline).where(UserPipeline.user_id == user_id, UserPipeline.name == name)).first()
+        if not row:
+            raise PipelineError(f"no pipeline {name!r}")
+        db.delete(row)
+        db.commit()

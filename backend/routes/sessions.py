@@ -12,7 +12,7 @@ from sqlmodel import select
 from models import Session, SessionEvent, Task, Iteration
 from database import get_session as db_session
 from core.cascade import cascade_problem
-from core.pipeline import PipelineError, load as load_pipeline, names as pipeline_names
+from core.pipeline import PipelineError, load_for as load_pipeline, names_for as pipeline_names
 from core.loop import _running, stop_loop
 from core.local_repos import local_workspace
 from core.workspace import (HOSTED, WORKSPACES, CloneError, base_commit, clone, diff, github_repo, head, workspace,
@@ -148,11 +148,12 @@ async def create_session(body: SessionCreate, user: dict | None = Depends(get_op
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
     pipeline = None
+    owner = user_id(user) if user else None  # their own pipelines are theirs to run
     if body.pipeline is not None:
-        if body.pipeline not in pipeline_names():
+        if body.pipeline not in pipeline_names(owner):
             raise HTTPException(status_code=400, detail=f"No pipeline {body.pipeline!r}")
         try:
-            pipeline = load_pipeline(body.pipeline)
+            pipeline = load_pipeline(body.pipeline, owner)
         except PipelineError as e:
             raise HTTPException(status_code=400, detail=str(e))
     # The cheap model and the default reviewer are Claude models, so a pipeline using either needs a Claude main model

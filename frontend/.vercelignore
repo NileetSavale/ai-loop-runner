@@ -1,0 +1,7 @@
+# Never uploaded to Vercel: local settings and secrets, build output, dependencies
+.env
+.env.*
+!.env.example
+.next
+node_modules
+tsconfig.tsbuildinfo

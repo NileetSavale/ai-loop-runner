@@ -94,8 +94,13 @@ def list_sessions(user: dict | None = Depends(get_optional_user)):
             # Local / unauthenticated: only show sessions with no user_id
             query = query.where(Session.user_id == None)  # noqa: E711
         sessions = db.exec(query).all()
-        return [{**s.model_dump(), "waiting_for": _waiting_for(s.id, db) if s.status == "running" else None}
-                for s in sessions]
+        return [{**s.model_dump(), "waiting_for": _waiting(s, db)} for s in sessions]
+
+
+def _waiting(session: Session, db) -> str | None:
+    # A fix that passed marks the session passed before a later approve step waits, so a run still going counts
+    alive = session.status == "running" or session.id in _running
+    return _waiting_for(session.id, db) if alive else None
 
 
 def _waiting_for(session_id: str, db) -> str | None:
@@ -124,9 +129,7 @@ async def approve_session(session_id: str, body: Approval, user: dict | None = D
     uid = user_id(user) if user else None
     with db_session() as db:
         session = _own_session(session_id, uid, db)
-        # A fix that passed marks the session passed before a later approve step waits, so a run still going counts
-        alive = session.status == "running" or session_id in _running
-        if not alive or _waiting_for(session_id, db) != body.step:
+        if _waiting(session, db) != body.step:
             raise HTTPException(status_code=409, detail=f"The session isn't waiting for an answer at {body.step!r}.")
         db.add(SessionEvent(session_id=session_id, kind="approval",
                             data=json.dumps({"step": body.step, "accept": body.accept, "note": body.note})))
@@ -253,6 +256,7 @@ def get_session(session_id: str, user: dict | None = Depends(get_optional_user))
             **{k: v for k, v in workspace(session_id).items() if k in ("repo_url", "branch")},
             "task": task.model_dump() if task else None,
             "iterations": [i.model_dump() for i in iterations],
+            "waiting_for": _waiting(session, db),
         }
 
 

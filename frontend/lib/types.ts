@@ -13,6 +13,7 @@ export interface Session {
   max_iterations: number;
   model: string;
   verify_command: string;
+  waiting_for?: string | null;  // the approve step it's waiting on: a person approves or turns it down
 }
 
 export interface Task {

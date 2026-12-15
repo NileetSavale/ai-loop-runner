@@ -18,8 +18,11 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
         <div className="min-w-0">
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-medium text-gray-900">{session.name}</h1>
-            <StatusBadge status={session.status} />
+            <StatusBadge status={session.status} waiting={!!session.waiting_for} />
           </div>
+          {session.waiting_for && (
+            <p className="text-sm text-amber-700 mt-1">The fix passed and was reviewed. It waits for a person to approve it before the pull request: answer in the Jira panel or the Loop Runner app.</p>
+          )}
           <p className="text-sm text-gray-500 mt-1 break-all">
             {session.repo_url ? `${session.repo_url}${session.branch ? ` @ ${session.branch}` : ""}` : session.repo_path}
           </p>

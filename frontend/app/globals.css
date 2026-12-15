@@ -56,6 +56,11 @@
   .text-red-700, .text-red-600, .text-red-500 { color: rgb(252 165 165); }
   .text-blue-700, .text-blue-600 { color: rgb(147 197 253); }
   .text-amber-700, .text-amber-600, .text-yellow-700 { color: rgb(252 211 77); }
+  /* The same, for the file map's SVG boxes */
+  .fill-green-50 { fill: rgb(20 83 45 / 0.6); }
+  .fill-red-50 { fill: rgb(127 29 29 / 0.55); }
+  .fill-blue-50 { fill: rgb(30 58 138 / 0.6); }
+  .fill-amber-50 { fill: rgb(120 53 15 / 0.55); }
 }
 
 body { background: rgb(var(--surface)); color: rgb(var(--on-surface)); }

@@ -130,3 +130,8 @@ def test_a_site_asks_to_connect_from_jira_and_whoever_signs_in_and_accepts_gets_
     assert client.post(f"/integrations/jira/request/{token}/accept", headers=PERSON).json() == {"linked": True, "site": "https://acme.atlassian.net"}
     assert client.get(f"/integrations/jira/link?installation={installation}", headers=SERVICE).json() == {"linked": True, "user_label": "ana@example.com"}
     assert client.post(f"/integrations/jira/request/{token}/accept", headers=PERSON).status_code == 404  # once
+
+
+def test_adding_a_key_answers_with_its_id(client):
+    r = client.post("/keys", headers=PERSON, json={"provider": "anthropic", "api_key": "sk-ant-test-123", "label": "mine"})
+    assert r.status_code == 200 and r.json()["provider"] == "anthropic" and r.json()["id"]

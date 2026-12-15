@@ -62,7 +62,7 @@ def add_key(body: KeyCreate, user: dict = Depends(get_current_user)):
         )
         db.add(key)
         db.commit()
-    return {"id": key.id, "provider": key.provider}
+        return {"id": key.id, "provider": key.provider}
 
 
 @router.delete("/{key_id}")

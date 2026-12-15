@@ -4,6 +4,12 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { getSupabase } from "@/lib/supabase";
 
+// Where to go after signing in: a path on this site only, never another site
+function nextPath() {
+  const next = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("next");
+  return next && next.startsWith("/") && !next.startsWith("//") ? next : "/";
+}
+
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -17,13 +23,13 @@ export default function LoginPage() {
     setLoading(true);
     const { error } = await getSupabase().auth.signInWithPassword({ email, password });
     if (error) { setError(error.message); setLoading(false); }
-    else router.push("/");
+    else router.push(nextPath());
   }
 
   async function signInWithGitHub() {
     await getSupabase().auth.signInWithOAuth({
       provider: "github",
-      options: { redirectTo: `${location.origin}/` },
+      options: { redirectTo: `${location.origin}${nextPath()}` },
     });
   }
 
@@ -31,7 +37,7 @@ export default function LoginPage() {
     <div className="max-w-sm mx-auto mt-16">
       <h1 className="text-2xl font-bold text-gray-900 mb-2">Sign in</h1>
       <p className="text-sm text-gray-500 mb-8">
-        Don't have an account? <Link href="/signup" className="text-indigo-600 hover:underline">Sign up</Link>
+        Don't have an account? <Link href={`/signup${typeof location === "undefined" ? "" : location.search}`} className="text-indigo-600 hover:underline">Sign up</Link>
       </p>
 
       <button onClick={signInWithGitHub}

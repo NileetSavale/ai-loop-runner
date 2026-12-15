@@ -119,3 +119,14 @@ def test_open_signups_let_any_signed_in_person_in(monkeypatch):
     assert gate.value.status_code == 403
     monkeypatch.setattr(auth, "OPEN_SIGNUPS", True)
     assert auth.resolve_user("t")["sub"] == "someone-new"
+
+
+def test_a_site_asks_to_connect_from_jira_and_whoever_signs_in_and_accepts_gets_it(client):
+    installation = f"ari:cloud:ecosystem::installation/{uuid.uuid4()}"
+    assert client.post("/integrations/jira/request", headers=PERSON, json={"installation": installation}).status_code == 403
+    token = client.post("/integrations/jira/request", headers=SERVICE, json={"installation": installation, "site": "https://acme.atlassian.net"}).json()["token"]
+    assert client.get(f"/integrations/jira/request/{token}", headers=PERSON).json() == {"site": "https://acme.atlassian.net"}
+    assert client.get(f"/integrations/jira/request/{token}", headers=SERVICE).status_code == 403  # a person accepts, not the server
+    assert client.post(f"/integrations/jira/request/{token}/accept", headers=PERSON).json() == {"linked": True, "site": "https://acme.atlassian.net"}
+    assert client.get(f"/integrations/jira/link?installation={installation}", headers=SERVICE).json() == {"linked": True, "user_label": "ana@example.com"}
+    assert client.post(f"/integrations/jira/request/{token}/accept", headers=PERSON).status_code == 404  # once

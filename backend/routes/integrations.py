@@ -3,7 +3,10 @@
 On the website a person makes a one-time code (valid 15 minutes); in Jira's Project settings > Loop Runner they paste
 it, and the Loop Runner for Jira server claims it for that site with its service credential (auth.SERVICE_TOKEN). From
 then on the site's runs are that person's: their API key, their pipelines, their history. A site links to one
-account; linking again moves it."""
+account; linking again moves it.
+
+The other way round, from Jira: its admin presses Connect, the Jira server asks for a link request (/request), and the
+website opens it; whoever signs in and accepts (/request/{token}/accept) gets the site."""
 import secrets
 import uuid
 from datetime import datetime, timedelta
@@ -14,7 +17,7 @@ from sqlmodel import select
 
 from auth import SERVICE_USER, get_current_user, user_id
 from database import get_session as db_session
-from models import JiraLink, JiraLinkCode
+from models import JiraLink, JiraLinkCode, JiraLinkRequest
 
 router = APIRouter(prefix="/integrations/jira", tags=["integrations"])
 
@@ -101,3 +104,49 @@ def unlink(link_id: str, user: dict = Depends(get_current_user)):
         db.delete(link)
         db.commit()
     return {"unlinked": link_id}
+
+
+class LinkRequest(BaseModel):
+    installation: str = Field(min_length=10, max_length=200)
+    site: str = Field("", max_length=200)
+
+
+def _live_request(db, token: str) -> JiraLinkRequest:
+    row = db.get(JiraLinkRequest, token)
+    if not row or row.expires_at < datetime.utcnow():
+        raise HTTPException(status_code=404, detail="This connect link is wrong or has expired. Press Connect in Jira again.")
+    return row
+
+
+@router.post("/request")
+def request_link(body: LinkRequest, user: dict = Depends(get_current_user)):
+    """The Jira server, when a site's admin presses Connect: a link for the website, good for one use."""
+    if not user.get("service"):
+        raise HTTPException(status_code=403, detail="Only Loop Runner for Jira can ask to connect a site.")
+    token = secrets.token_urlsafe(24)
+    with db_session() as db:
+        db.add(JiraLinkRequest(token=token, installation=body.installation, site=body.site,
+                               expires_at=datetime.utcnow() + CODE_LIFETIME))
+        db.commit()
+    return {"token": token}
+
+
+@router.get("/request/{token}")
+def show_request(token: str, user: dict = Depends(get_current_user)):
+    _person(user)
+    with db_session() as db:
+        return {"site": _live_request(db, token).site}
+
+
+@router.post("/request/{token}/accept")
+def accept_request(token: str, user: dict = Depends(get_current_user)):
+    uid = _person(user)
+    with db_session() as db:
+        row = _live_request(db, token)
+        link = db.exec(select(JiraLink).where(JiraLink.installation == row.installation)).first()
+        link = link or JiraLink(id=str(uuid.uuid4()), installation=row.installation, user_id=uid)
+        link.user_id, link.user_label, link.site, link.created_at = uid, str(user.get("email") or ""), row.site, datetime.utcnow()
+        db.add(link)
+        db.delete(row)
+        db.commit()
+        return {"linked": True, "site": link.site}

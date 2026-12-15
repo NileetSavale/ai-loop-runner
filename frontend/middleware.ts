@@ -1,7 +1,7 @@
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 
-const PROTECTED = ["/sessions", "/chat", "/analytics", "/new", "/settings"];
+const PROTECTED = ["/sessions", "/chat", "/analytics", "/new", "/settings", "/connect"];
 
 export async function middleware(request: NextRequest) {
   const response = NextResponse.next({ request });
@@ -22,7 +22,10 @@ export async function middleware(request: NextRequest) {
   const path = request.nextUrl.pathname;
 
   if (!user && PROTECTED.some((p) => path.startsWith(p))) {
-    return NextResponse.redirect(new URL("/login", request.url));
+    // Back to where they were going after signing in (a connect link from Jira, say)
+    const login = new URL("/login", request.url);
+    login.searchParams.set("next", path + request.nextUrl.search);
+    return NextResponse.redirect(login);
   }
 
   if (user && (path === "/login" || path === "/signup")) {

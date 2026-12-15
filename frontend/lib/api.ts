@@ -111,6 +111,8 @@ export function createApi(base: string, getToken: () => Promise<string>) {
       code: () => post<{ code: string; expires_at: string }>("/integrations/jira/code", {}),
       links: () => get<{ id: string; site: string; created_at: string }[]>("/integrations/jira"),
       unlink: (id: string) => del(`/integrations/jira/${id}`),
+      request: (token: string) => get<{ site: string }>(`/integrations/jira/request/${encodeURIComponent(token)}`),
+      accept: (token: string) => post<{ linked: boolean; site: string }>(`/integrations/jira/request/${encodeURIComponent(token)}/accept`, {}),
     },
     chat: {
       list: () => get<ChatSession[]>("/chat-sessions"),

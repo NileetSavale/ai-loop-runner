@@ -91,6 +91,15 @@ class JiraLinkCode(SQLModel, table=True):
     expires_at: datetime
 
 
+class JiraLinkRequest(SQLModel, table=True):
+    """A Jira site asking to be connected (its admin pressed Connect in Jira): the website shows it to whoever opens
+    the link and signs in, and connecting links the site to them."""
+    token: str = Field(primary_key=True)
+    installation: str
+    site: str = ""
+    expires_at: datetime
+
+
 class UsageEvent(SQLModel, table=True):
     id: str = Field(primary_key=True)
     user_id: str

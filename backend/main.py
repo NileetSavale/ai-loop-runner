@@ -57,7 +57,18 @@ def health():
 
 
 @app.on_event("startup")
-def on_startup():
+async def on_startup():
     init_db()
+    # Runs waiting for a person's approval when the server stopped carry on; the answer may come any time
+    from core.workspace import resume_waiting
+    from routes.ws import broadcast
+
+    def broadcast_for(session_id: str):
+        async def send(msg: dict):
+            await broadcast(session_id, msg)
+        return send
+    carried = resume_waiting(broadcast_for)
+    if carried:
+        print(f"Carried on {len(carried)} run(s) waiting for approval: {', '.join(carried)}", flush=True)
     if not HOSTED:
         print("To use this Loop Runner from the admin portal, open this link once:\n  " + "\n  ".join(pairing_links()), flush=True)

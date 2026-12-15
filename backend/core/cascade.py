@@ -256,19 +256,36 @@ def _approval(session_id: str, step_id: str, after: int) -> dict | None:
     return None
 
 
+def _resume_state(run: _Run) -> dict:
+    """What a run waiting for a person needs to carry on after a restart (resume_cascade): the repo is on disk, the
+    rest of the run is these fields."""
+    return {"base": run.base, "before": sorted(run.before), "spec": run.spec, "main_model": run.main_model,
+            "cheap_model": run.cheap_model, "limit": run.limit, "notes": run.notes, "scout_cost": run.scout_cost,
+            "final": run.final, "last_output": run.last_output[-4000:]}
+
+
 async def _approve(run: _Run, step: Step, model: str) -> str:
     """Wait for a person to accept or reject the last fix. The answer is read from the database rather than held in
-    this process, so it reaches a run on a TaskQ worker as well as one in the API."""
+    this process, so it reaches a run on a TaskQ worker as well as one in the API. The waiting event keeps the run's
+    state, so a restarted server picks the wait up again (core/workspace.py resume_waiting)."""
     diff = run.attempt_diff()
     hours = step.options.get("timeout_hours", 24)
     with db_session() as db:
         waiting = SessionEvent(session_id=run.session_id, kind="cascade", data=json.dumps(
-            {"step": step.id, "step_kind": "approve", "waiting": True, "files": _changed_files(diff), "timeout_hours": hours}))
+            {"step": step.id, "step_kind": "approve", "waiting": True, "files": _changed_files(diff), "timeout_hours": hours,
+             "resume": _resume_state(run)}))
         db.add(waiting)
         db.commit()
         waiting_id = waiting.id
-    await run.broadcast_fn({"event": "cascade", "data": {**json.loads(waiting.data), "id": waiting_id}})
-    deadline = asyncio.get_running_loop().time() + hours * 3600
+    shown = {k: v for k, v in json.loads(waiting.data).items() if k != "resume"}
+    await run.broadcast_fn({"event": "cascade", "data": {**shown, "id": waiting_id}})
+    return await _await_answer(run, step, waiting_id, hours * 3600)
+
+
+async def _await_answer(run: _Run, step: Step, waiting_id: int, seconds: float) -> str:
+    """The person's answer to the approve step whose waiting event is waiting_id, or a rejection after seconds."""
+    hours = step.options.get("timeout_hours", 24)
+    deadline = asyncio.get_running_loop().time() + seconds
     while (answer := _approval(run.session_id, step.id, waiting_id)) is None:
         if asyncio.get_running_loop().time() > deadline:
             answer = {"accept": False, "note": f"No one answered within {hours:g} hours."}
@@ -288,8 +305,10 @@ _KINDS = {"scout": _scout, "fix": _fix, "review": _review, "command": _command, 
 
 async def run_cascade(session_id: str, broadcast_fn: BroadcastFn, user_api_key: str | None = None,
                       max_cost_usd: float | None = None, cheap_model: str = CHEAP_MODEL,
-                      pipeline: Pipeline | None = None, **loop_options):
+                      pipeline: Pipeline | None = None, resume: dict | None = None, **loop_options):
     """Run the session through a pipeline (core/pipeline.py), by default the reviewed cascade.
+    resume: carry on a run that was waiting at an approve step when the server stopped ({"step", "waiting_id",
+    "seconds_left", "state"}, from core/workspace.py resume_waiting) instead of starting over.
     loop_options: run_loop's, for every fix step's loop."""
     pipeline = pipeline or load_pipeline("reviewed-cascade")
     with db_session() as db:
@@ -301,6 +320,15 @@ async def run_cascade(session_id: str, broadcast_fn: BroadcastFn, user_api_key: 
     async def fail(reason: str):
         _mark_session_failed(session_id, reason)
         await _fail_session(session_id, broadcast_fn, reason)
+
+    if resume:
+        state = resume["state"]
+        spec, model = state["spec"], state["main_model"]
+        run = _Run(session_id, broadcast_fn, user_api_key, loop_options, repo, spec, model, state["cheap_model"],
+                   state["limit"], state["base"], set(state["before"]), notes=state["notes"],
+                   scout_cost=state["scout_cost"], final=state["final"], last_output=state["last_output"])
+        await _walk(run, pipeline, model, state["cheap_model"], fail, spec, resume)
+        return
 
     try:
         base = _git(repo, "rev-parse", "HEAD").strip()
@@ -321,15 +349,26 @@ async def run_cascade(session_id: str, broadcast_fn: BroadcastFn, user_api_key: 
     with db_session() as db:
         db.add(SessionEvent(session_id=session_id, kind="pipeline", data=json.dumps({"name": pipeline.name})))
         db.commit()
+    await _walk(run, pipeline, model, cheap_model, fail, spec)
 
+
+async def _walk(run: _Run, pipeline: Pipeline, model: str, cheap_model: str, fail, spec: str,
+                resume: dict | None = None):
+    """Run the pipeline's steps from its start, or from the approve step a resumed run was waiting at, and end the
+    session."""
+    session_id, broadcast_fn = run.session_id, run.broadcast_fn
     try:
-        current = pipeline.start
+        current = resume["step"] if resume else pipeline.start
         while current != DONE:
             step = pipeline.steps[current]
             step_model = resolve_model(step.model, cheap_model, model)
             if is_claude_code(model):
                 step_model = to_claude_code(step_model)  # the whole pipeline on the person's own login
-            outcome = await _KINDS[step.kind](run, step, step_model)
+            if resume and current == resume["step"]:
+                outcome = await _await_answer(run, step, resume["waiting_id"], resume["seconds_left"])
+                resume = None
+            else:
+                outcome = await _KINDS[step.kind](run, step, step_model)
             current = step.after(outcome)
         # The last fix's pass or fail, held back while later steps might still run, ends the session; a pipeline
         # with no fix step ends with its last command's result

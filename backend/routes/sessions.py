@@ -16,7 +16,7 @@ from core.pipeline import PipelineError, load_for as load_pipeline, names_for as
 from core.loop import _running, stop_loop
 from core.local_repos import local_workspace
 from core.workspace import (HOSTED, WORKSPACES, CloneError, base_commit, clone, diff, github_repo, head, workspace,
-                            owns_workspace, record, start_session)
+                            owns_workspace, record, remember, start_session)
 from core.repo_map import build_repo_map
 from routes.ws import broadcast
 from auth import get_optional_user, get_current_user, user_id
@@ -235,9 +235,11 @@ async def create_session(body: SessionCreate, user: dict | None = Depends(get_op
         await broadcast(session_id, msg)
 
     record(session_id, body.repo_url, body.branch, base)
-    start_session(session_id, broadcast_fn, cascade=body.cascade or pipeline is not None,
-                  sandboxed=(body.repo_url is not None and not body.local_clone) or body.sandbox, user_api_key=api_key,
-                  max_cost_usd=body.max_cost_usd, add_tests=body.add_tests, use_map=True, open_pr=body.open_pr,
+    options = {"cascade": body.cascade or pipeline is not None,
+               "sandboxed": (body.repo_url is not None and not body.local_clone) or body.sandbox,
+               "max_cost_usd": body.max_cost_usd, "add_tests": body.add_tests, "use_map": True, "open_pr": body.open_pr}
+    remember(session_id, options)  # so a restart can carry on a run waiting for a person (resume_waiting)
+    start_session(session_id, broadcast_fn, user_api_key=api_key, **options,
                   **({"pipeline": pipeline} if pipeline else {}))
     return {"id": session_id}
 
@@ -356,4 +358,6 @@ def session_events(session_id: str, user: dict | None = Depends(get_optional_use
     with db_session() as db:
         _own_session(session_id, uid, db)
         rows = db.exec(select(SessionEvent).where(SessionEvent.session_id == session_id).order_by(SessionEvent.id)).all()
-        return [{"id": r.id, "kind": r.kind, **json.loads(r.data)} for r in rows]
+        # A waiting approval keeps the run's state for a restart (core/cascade.py _resume_state); that isn't news
+        return [{"id": r.id, "kind": r.kind, **{k: v for k, v in json.loads(r.data).items() if k != "resume"}}
+                for r in rows]

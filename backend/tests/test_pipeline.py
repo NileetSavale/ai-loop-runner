@@ -407,3 +407,82 @@ def test_a_steps_saved_events_keep_their_cascade_kind(repo, monkeypatch):
     events = TestClient(app).get(f"/sessions/{sid}/events").json()
     check = next(e for e in events if e.get("step") == "check")
     assert check["kind"] == "cascade" and check["step_kind"] == "command"
+
+
+class _ServerDied(BaseException):
+    """The process going away mid-wait: nothing in the run catches it, as nothing catches a killed process."""
+
+
+def _wait_then_die(sid, document):
+    """Run the pipeline until its approve step waits, then lose the process. Returns the waiting event's data."""
+    import json
+    from database import get_session as db_session
+    from models import SessionEvent
+    from sqlmodel import select
+
+    async def die(*args, **kwargs):
+        raise _ServerDied()
+    with patch.object(cascade, "_await_answer", die), pytest.raises(_ServerDied):
+        run(sid, document, [True])
+    with db_session() as db:
+        waiting = db.exec(select(SessionEvent).where(SessionEvent.session_id == sid, SessionEvent.kind == "cascade")
+                          .order_by(SessionEvent.id.desc())).first()
+        return waiting.id, json.loads(waiting.data)
+
+
+def _resume(sid, document, waiting_id, data, outcomes):
+    seen, sent = [], []
+
+    async def broadcast(msg):
+        sent.append(msg)
+    with patch.object(cascade, "run_loop", fake_loop(outcomes, seen)), \
+         patch.object(cascade, "run_scout", fake_scout), patch.object(cascade, "review_fix", fake_review(True, [])):
+        asyncio.run(cascade.run_cascade(sid, broadcast, max_cost_usd=1.0, pipeline=parse(document), resume={
+            "step": data["step"], "waiting_id": waiting_id, "seconds_left": 60, "state": data["resume"]}))
+    return seen, [m["data"]["step"] for m in sent if m["event"] == "cascade"], \
+        [m["data"]["status"] for m in sent if m["event"] == "session_complete"]
+
+
+RESUMABLE = pipeline(cheap={"kind": "fix", "model": "cheap", "on_pass": "ok", "on_fail": "done"},
+                     ok=APPROVE, main={**FIX, "undo": True})
+
+
+def test_a_run_waiting_for_approval_carries_on_after_a_restart_and_an_approval_ends_it_passed(repo, fast_approval):
+    sid = seed(repo)
+    waiting_id, data = _wait_then_die(sid, RESUMABLE)
+    assert data["waiting"] and data["resume"]["final"] == {"status": "passed"}
+    _answer_when_waiting(sid, accept=True)
+    seen, steps, finals = _resume(sid, RESUMABLE, waiting_id, data, [])
+    assert steps == ["approved"] and finals == ["passed"] and seen == []  # no new attempt, no second wait
+
+
+def test_a_rejection_after_a_restart_hands_its_note_to_the_next_step(repo, fast_approval):
+    sid = seed(repo)
+    waiting_id, data = _wait_then_die(sid, RESUMABLE)
+    _answer_when_waiting(sid, accept=False, note="Keep the old function name")
+    seen, steps, finals = _resume(sid, RESUMABLE, waiting_id, data, [True])
+    assert steps == ["approved", "main"] and finals == ["passed"]
+    assert "Keep the old function name" in seen[0]["spec"]
+
+
+def test_startup_carries_on_waiting_runs_and_ends_runs_the_restart_killed(repo, monkeypatch):
+    import json
+    import core.workspace as workspace
+    from database import get_session as db_session
+    from models import Session, SessionEvent
+    sid, dead = seed(repo), seed(repo)
+    waiting_id, data = _wait_then_die(sid, RESUMABLE)
+    with db_session() as db:
+        db.add(SessionEvent(session_id=sid, kind="run_options", data=json.dumps({"cascade": True, "open_pr": True})))
+        db.get(Session, dead).status = "running"
+        db.commit()
+    started = []
+    import core.pipeline
+    monkeypatch.setattr(core.pipeline, "load_for", lambda name, owner: parse(RESUMABLE))  # the run's own pipeline, "t"
+    monkeypatch.setattr(workspace, "start_session", lambda session_id, send, **options: started.append((session_id, options)))
+    carried = workspace.resume_waiting(lambda session_id: None)
+    assert sid in carried and dead not in carried
+    (_, options), = [s for s in started if s[0] == sid]
+    assert options["open_pr"] and options["resume"]["waiting_id"] == waiting_id and options["resume"]["step"] == "ok"
+    with db_session() as db:
+        assert db.get(Session, dead).status == "failed"

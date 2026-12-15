@@ -97,6 +97,57 @@ def record(session_id: str, repo_url: str | None, branch: str | None, base: str 
         db.commit()
 
 
+def remember(session_id: str, options: dict):
+    """How the session was started (cascade, sandbox, pull request, limits), for resume_waiting after a restart."""
+    with db_session() as db:
+        db.add(SessionEvent(session_id=session_id, kind="run_options", data=json.dumps(options)))
+        db.commit()
+
+
+def resume_waiting(broadcast_for) -> list[str]:
+    """After a restart: carry on each run that was waiting for a person at an approve step, and end the others that
+    were still going (their task died with the old process). broadcast_for(session_id) gives a run its broadcast.
+    Returns the sessions carried on."""
+    from datetime import datetime
+    from core.pipeline import PipelineError, load_for
+    from routes.keys import get_user_api_key
+    from routes.sessions import _waiting_for
+    carried = []
+    with db_session() as db:
+        alive = db.exec(select(Session).where(Session.status.in_(("running", "passed")))).all()
+        candidates = []
+        for session in alive:
+            if session.id in _running:
+                continue
+            step = _waiting_for(session.id, db)
+            events = {e.kind: e for e in db.exec(select(SessionEvent).where(
+                SessionEvent.session_id == session.id, SessionEvent.kind.in_(("run_options", "pipeline"))))}
+            waiting = db.exec(select(SessionEvent).where(SessionEvent.session_id == session.id,
+                                                         SessionEvent.kind == "cascade")
+                              .order_by(SessionEvent.id.desc())).first() if step else None
+            candidates.append((session.id, session.status, session.user_id, step, waiting, events))
+    for sid, status, owner, step, waiting, events in candidates:
+        data = json.loads(waiting.data) if waiting else {}
+        if not (step and "resume" in data and "run_options" in events):
+            if status == "running":  # its task died with the old process, and nothing can pick it up
+                _mark_session_failed(sid, "The server restarted during this run. Try again.")
+            continue
+        state, options = data["resume"], json.loads(events["run_options"].data)
+        try:
+            name = json.loads(events["pipeline"].data)["name"] if "pipeline" in events else None
+            pipeline = load_for(name, owner) if name else None
+        except PipelineError as e:
+            _mark_session_failed(sid, f"Couldn't carry on after a restart: {e}")
+            continue
+        hours = data.get("timeout_hours", 24)
+        left = max(0.0, hours * 3600 - (datetime.utcnow() - waiting.created_at).total_seconds())
+        start_session(sid, broadcast_for(sid), user_api_key=get_user_api_key(owner, state["main_model"]) if owner else None,
+                      **options, **({"pipeline": pipeline} if pipeline else {}),
+                      resume={"step": step, "waiting_id": waiting.id, "seconds_left": left, "state": state})
+        carried.append(sid)
+    return carried
+
+
 def workspace(session_id: str) -> dict:
     """What record() kept: repo_url, branch and base, or {} for an older session."""
     with db_session() as db:

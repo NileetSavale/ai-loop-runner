@@ -76,3 +76,46 @@ def test_an_expired_or_wrong_code_is_refused(client):
 def test_without_a_service_token_set_nothing_counts_as_the_service(monkeypatch, client):
     monkeypatch.setattr(auth, "SERVICE_TOKEN", "")
     assert client.post("/integrations/jira/claim", headers={"authorization": "Bearer "}, json={"code": "AAAA-AAAA", "installation": "ari:x:1234567890"}).status_code in (401, 403)
+
+
+def test_a_person_gets_a_few_runs_at_a_time_and_a_few_dozen_a_day(monkeypatch):
+    from fastapi import HTTPException
+    from database import get_session as db_session, init_db
+    from models import Session
+    import routes.sessions as sessions
+    init_db()
+    uid = f"user-{uuid.uuid4()}"
+    monkeypatch.setattr(sessions, "MAX_RUNNING_PER_USER", 2)
+    monkeypatch.setattr(sessions, "MAX_DAILY_PER_USER", 3)
+
+    def add(status):
+        with db_session() as db:
+            db.add(Session(id=str(uuid.uuid4()), user_id=uid, name="s", repo_path="/x", verify_command="true", status=status))
+            db.commit()
+    sessions._within_limits(uid)  # none yet
+    add("running"); add("running")
+    with pytest.raises(HTTPException) as busy:
+        sessions._within_limits(uid)
+    assert busy.value.status_code == 429 and "runs going" in busy.value.detail
+    with db_session() as db:
+        for s in db.exec(sessions.select(Session).where(Session.user_id == uid)):
+            s.status = "passed"
+            db.add(s)
+        db.commit()
+    add("passed")
+    with pytest.raises(HTTPException) as daily:
+        sessions._within_limits(uid)
+    assert "today" in daily.value.detail
+
+
+def test_open_signups_let_any_signed_in_person_in(monkeypatch):
+    from fastapi import HTTPException
+    monkeypatch.setattr(auth, "ALLOW_ANONYMOUS", False)
+    monkeypatch.setattr(auth, "ALLOWED_USER_IDS", set())
+    monkeypatch.setattr(auth, "_decode", lambda token: {"sub": "someone-new"})
+    monkeypatch.setattr(auth, "OPEN_SIGNUPS", False)
+    with pytest.raises(HTTPException) as gate:
+        auth.resolve_user("t")
+    assert gate.value.status_code == 403
+    monkeypatch.setattr(auth, "OPEN_SIGNUPS", True)
+    assert auth.resolve_user("t")["sub"] == "someone-new"

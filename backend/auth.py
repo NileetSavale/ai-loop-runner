@@ -14,6 +14,8 @@ ALLOW_ANONYMOUS = os.getenv("ALLOW_ANONYMOUS", "").lower() == "true"
 # ponytail: private beta gate. Loops run shell commands inside the backend pod, so a
 # Supabase signup can't be enough on its own. Replace once runs are sandboxed.
 ALLOWED_USER_IDS = {u.strip() for u in os.getenv("ALLOWED_USER_IDS", "").split(",") if u.strip()}
+# Anyone who signs up may run sessions (in a sandbox, on their own key, within routes/sessions.py's limits)
+OPEN_SIGNUPS = os.getenv("OPEN_SIGNUPS", "").lower() == "true"
 
 # The Loop Runner for Jira server's own credential. It never names a user: it says which Jira site a request is for
 # (X-Loop-Runner-Installation), and the site's link to an account (routes/integrations.py) decides whose it is.
@@ -71,7 +73,7 @@ def resolve_user(token: str | None) -> dict | None:
         user = _decode(token)
     except jwt.InvalidTokenError as e:
         raise HTTPException(status_code=401, detail=str(e))
-    if not ALLOW_ANONYMOUS and user["sub"] not in ALLOWED_USER_IDS:
+    if not ALLOW_ANONYMOUS and not OPEN_SIGNUPS and user["sub"] not in ALLOWED_USER_IDS:
         raise HTTPException(status_code=403, detail="Account not enabled for this beta")
     return user
 

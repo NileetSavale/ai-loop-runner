@@ -20,6 +20,7 @@ from core.workspace import (HOSTED, WORKSPACES, CloneError, base_commit, clone, 
 from core.repo_map import build_repo_map
 from routes.ws import broadcast
 from auth import get_optional_user, get_current_user, user_id
+from auth import SERVICE_USER
 from routes.keys import get_user_api_key, get_user_github_token
 from providers.base import SUPPORTED_MODELS
 from providers.router import _provider_for
@@ -133,6 +134,21 @@ async def approve_session(session_id: str, body: Approval, user: dict | None = D
     return {"step": body.step, "accept": body.accept}
 
 
+# On a hosted server anyone can sign up, so each person gets a share of it: a few runs at a time, a few dozen a day
+MAX_RUNNING_PER_USER = int(os.getenv("MAX_RUNNING_PER_USER", "2"))
+MAX_DAILY_PER_USER = int(os.getenv("MAX_DAILY_PER_USER", "20"))
+
+
+def _within_limits(uid: str):
+    from datetime import timedelta
+    with db_session() as db:
+        mine = db.exec(select(Session).where(Session.user_id == uid, Session.created_at > datetime.utcnow() - timedelta(days=1))).all()
+    if sum(1 for s in mine if s.status == "running") >= MAX_RUNNING_PER_USER:
+        raise HTTPException(status_code=429, detail=f"You have {MAX_RUNNING_PER_USER} runs going; wait for one to finish.")
+    if len(mine) >= MAX_DAILY_PER_USER:
+        raise HTTPException(status_code=429, detail=f"You've started {MAX_DAILY_PER_USER} runs today; try again tomorrow.")
+
+
 @router.post("/sessions")
 async def create_session(body: SessionCreate, user: dict | None = Depends(get_optional_user)):
     if (body.repo_path is None) == (body.repo_url is None):
@@ -166,9 +182,13 @@ async def create_session(body: SessionCreate, user: dict | None = Depends(get_op
                                                     "on your own machine. Pick an API model here.")
     uid = user_id(user) if user else None
     api_key = get_user_api_key(uid, body.model) if uid else None
-    if HOSTED and api_key is None:
+    # Loop Runner for Jira's unlinked sites run on the server's key, within that app's own per-site limits
+    service = bool(user and user.get("service")) and uid == SERVICE_USER
+    if HOSTED and api_key is None and not service:
         raise HTTPException(status_code=400, detail=f"Add your own {_provider_for(body.model)} API key in Settings "
                                                     "first: sessions here run on your key.")
+    if HOSTED and uid and not service:
+        _within_limits(uid)
 
     session_id = str(uuid.uuid4())
     task_id = str(uuid.uuid4())

@@ -17,7 +17,7 @@ export default async function SessionPage({ params }: { params: Promise<{ id: st
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-3">
-            <h1 className="text-xl font-bold text-gray-900">{session.name}</h1>
+            <h1 className="text-2xl font-medium text-gray-900">{session.name}</h1>
             <StatusBadge status={session.status} />
           </div>
           <p className="text-sm text-gray-500 mt-1 break-all">

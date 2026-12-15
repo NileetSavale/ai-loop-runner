@@ -77,14 +77,14 @@ export default function PipelinesPage() {
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-gray-900">Pipelines</h1>
+          <h1 className="text-2xl font-medium text-gray-900">Pipelines</h1>
           <p className="text-sm text-gray-500 mt-1 max-w-2xl">
             How a run goes: which models try, who reviews, whether a person approves. Your pipelines show up wherever you
             pick one, including in Jira once it's connected.
           </p>
         </div>
         {!draft && <button onClick={() => { setError(""); setDraft(blank()); }}
-          className="bg-indigo-600 text-white text-sm px-3 py-1.5 rounded hover:bg-indigo-700 shrink-0">New pipeline</button>}
+          className="bg-indigo-600 text-white text-sm px-3 py-1.5 rounded-full font-medium hover:bg-indigo-700 shrink-0">New pipeline</button>}
       </div>
 
       {draft ? <Editor draft={draft} setDraft={setDraft} error={error} saving={saving} onSave={save} onCancel={() => setDraft(null)} /> : (
@@ -232,7 +232,7 @@ function Editor({ draft, setDraft, error, saving, onSave, onCancel }: {
       <Map steps={draft.steps} start={draft.start} />
       {error && <p className="text-sm text-red-600">{error}</p>}
       <div className="flex gap-3">
-        <button onClick={onSave} disabled={saving || !draft.name} className="bg-indigo-600 text-white text-sm px-3 py-1.5 rounded hover:bg-indigo-700 disabled:opacity-50">
+        <button onClick={onSave} disabled={saving || !draft.name} className="bg-indigo-600 text-white text-sm px-3 py-1.5 rounded-full font-medium hover:bg-indigo-700 disabled:opacity-50">
           {saving ? "Checking…" : "Save"}
         </button>
         <button onClick={onCancel} className="text-sm text-gray-500 hover:text-gray-800">Cancel</button>

@@ -30,14 +30,14 @@ export default function ConnectFromJiraPage() {
 
   return (
     <div className="max-w-md mx-auto mt-16 bg-white border rounded-lg p-6 space-y-4">
-      <h1 className="text-xl font-bold text-gray-900">Connect Jira</h1>
+      <h1 className="text-2xl font-medium text-gray-900">Connect Jira</h1>
       {state === "loading" && <p className="text-sm text-gray-500">Checking the link…</p>}
       {state === "ready" && <>
         <p className="text-sm text-gray-700">
           Connect <b>{site || "this Jira site"}</b> to your Loop Runner account? Its runs will use your API key, your
           pipelines and your GitHub token, and show up in your Sessions.
         </p>
-        <button onClick={connect} className="bg-indigo-600 text-white text-sm px-4 py-2 rounded hover:bg-indigo-700">Connect</button>
+        <button onClick={connect} className="bg-indigo-600 text-white text-sm px-4 py-2 rounded-full font-medium hover:bg-indigo-700">Connect</button>
       </>}
       {state === "done" && <>
         <p className="text-sm text-gray-700">Connected. Back in Jira, reopen Project settings &gt; Loop Runner to see your pipelines.</p>

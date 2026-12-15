@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { createApi } from "./api";
 
 // For server components: the browser client can't see the session, so read it from cookies
-async function serverToken(): Promise<string> {
+export async function serverToken(): Promise<string> {
   try {
     const store = await cookies();
     const supabase = createServerClient(

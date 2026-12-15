@@ -8,9 +8,9 @@ export default async function SessionsPage() {
 
   return (
     <div>
-      <h1 className="text-xl font-bold text-gray-900 mb-6">All Sessions</h1>
+      <h1 className="text-2xl font-medium text-on-surface mb-6">Sessions</h1>
       {sessions.length === 0 ? (
-        <p className="text-gray-400">No sessions yet.</p>
+        <p className="text-on-surface-variant">No sessions yet. Start one with the + button, or from a Jira work item.</p>
       ) : (
         <div className="space-y-2">
           {sessions.map((s) => <SessionCard key={s.id} session={s} />)}

@@ -16,7 +16,7 @@ export default async function AnalyticsPage() {
 
   return (
     <div className="space-y-8">
-      <h1 className="text-xl font-bold text-gray-900">Analytics</h1>
+      <h1 className="text-2xl font-medium text-gray-900">Analytics</h1>
 
       {summary && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">

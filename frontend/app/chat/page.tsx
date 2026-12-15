@@ -9,8 +9,8 @@ export default async function ChatListPage() {
   return (
     <div>
       <div className="flex items-center justify-between mb-6">
-        <h1 className="text-xl font-bold text-gray-900">Chat Sessions</h1>
-        <Link href="/chat/new" className="bg-indigo-600 text-white text-sm px-3 py-1.5 rounded hover:bg-indigo-700">
+        <h1 className="text-2xl font-medium text-gray-900">Chat Sessions</h1>
+        <Link href="/chat/new" className="bg-indigo-600 text-white text-sm px-3 py-1.5 rounded-full font-medium hover:bg-indigo-700">
           New Chat
         </Link>
       </div>

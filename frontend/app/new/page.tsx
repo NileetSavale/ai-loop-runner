@@ -68,7 +68,7 @@ export default function NewSession() {
 
   return (
     <div className="max-w-4xl">
-      <h1 className="text-xl font-bold text-gray-900 mb-6">New Session</h1>
+      <h1 className="text-2xl font-medium text-gray-900 mb-6">New Session</h1>
       <form ref={formRef} onSubmit={submit} className="space-y-5">
         <Field label="Session name" name="name" placeholder="e.g. Add rate limiting" required />
         <div>
@@ -183,7 +183,7 @@ export default function NewSession() {
         {error && <p className="text-sm text-red-600 bg-red-50 rounded px-3 py-2">{error}</p>}
 
         <button disabled={loading} type="submit"
-          className="w-full bg-indigo-600 text-white py-2 rounded hover:bg-indigo-700 disabled:opacity-50 font-medium">
+          className="w-full bg-indigo-600 text-white py-2 rounded-full font-medium hover:bg-indigo-700 disabled:opacity-50 font-medium">
           {loading ? "Starting..." : "Start Session"}
         </button>
       </form>

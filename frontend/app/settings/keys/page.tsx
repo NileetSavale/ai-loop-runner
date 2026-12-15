@@ -49,22 +49,22 @@ export default function KeysPage() {
 
   return (
     <div className="max-w-lg">
-      <h1 className="text-xl font-bold text-gray-900 mb-2">API Keys</h1>
+      <h1 className="text-2xl font-medium text-gray-900 mb-2">API Keys</h1>
       <p className="text-sm text-gray-500 mb-6">
-        Add your own keys to use BYOK mode — zero markup, billed directly by the provider.
-        Leave empty to use Loop Runner's keys (usage-based billing applies).
+        Runs on this site use your own model key, billed by the provider. A GitHub token lets Loop Runner clone your
+        private repos and open pull requests on them. Keys are stored encrypted.
       </p>
 
       <div className="space-y-4">
         {PROVIDERS.map((p) => {
           const stored = keys.find((k) => k.provider === p.id);
           return (
-            <div key={p.id} className="border rounded-lg p-4">
+            <div key={p.id} className="border border-outline-variant/50 bg-surface-low rounded-2xl p-4">
               <div className="flex items-center justify-between">
                 <span className="font-medium text-sm text-gray-900">{p.name}</span>
                 {stored ? (
                   <div className="flex items-center gap-3">
-                    <span className="text-xs text-green-600 bg-green-50 px-2 py-0.5 rounded">BYOK active</span>
+                    <span className="text-xs text-green-600 bg-green-50 px-2 py-0.5 rounded">Added</span>
                     <button onClick={() => remove(stored.id)} className="text-xs text-red-500 hover:underline">Remove</button>
                   </div>
                 ) : (
@@ -83,7 +83,7 @@ export default function KeysPage() {
                   {error && <p className="text-xs text-red-600">{error}</p>}
                   <div className="flex gap-2">
                     <button onClick={() => save(p.id)} disabled={saving || !value.trim()}
-                      className="bg-indigo-600 text-white text-xs px-3 py-1.5 rounded hover:bg-indigo-700 disabled:opacity-50">
+                      className="bg-indigo-600 text-white text-xs px-3 py-1.5 rounded-full font-medium hover:bg-indigo-700 disabled:opacity-50">
                       {saving ? "Saving..." : "Save"}
                     </button>
                     <button onClick={() => setAdding(null)} className="text-xs text-gray-500 hover:text-gray-800">Cancel</button>

@@ -109,7 +109,7 @@ export default function GeneratePage() {
       {step === "describe" && (
         <div className="space-y-6">
           <div>
-            <h1 className="text-xl font-bold text-gray-900">Generate test suite</h1>
+            <h1 className="text-2xl font-medium text-gray-900">Generate test suite</h1>
             <p className="text-sm text-gray-500 mt-1">
               Describe what you're building. The agent writes failing tests that define
               the spec — then the loop implements the code until they pass.
@@ -168,7 +168,7 @@ export default function GeneratePage() {
           {genError && <p className="text-sm text-red-600 bg-red-50 rounded px-3 py-2">{genError}</p>}
 
           <button onClick={generate} disabled={generating || !description.trim() || !repoPath.trim()}
-            className="w-full bg-indigo-600 text-white py-2.5 rounded hover:bg-indigo-700 disabled:opacity-50 font-medium">
+            className="w-full bg-indigo-600 text-white py-2.5 rounded-full font-medium hover:bg-indigo-700 disabled:opacity-50 font-medium">
             {generating ? (
               <span className="flex items-center justify-center gap-2">
                 <Spinner /> Generating tests...
@@ -182,7 +182,7 @@ export default function GeneratePage() {
         <div className="space-y-6">
           <div className="flex items-start justify-between">
             <div>
-              <h1 className="text-xl font-bold text-gray-900">Review generated tests</h1>
+              <h1 className="text-2xl font-medium text-gray-900">Review generated tests</h1>
               <p className="text-sm text-gray-500 mt-1">
                 {result.test_files.length} file{result.test_files.length !== 1 ? "s" : ""} · verify: <code className="bg-gray-100 px-1 rounded">{result.verify_command}</code>
               </p>

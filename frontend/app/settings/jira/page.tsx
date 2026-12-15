@@ -32,7 +32,7 @@ export default function ConnectJiraPage() {
   return (
     <div className="max-w-lg space-y-6">
       <div>
-        <h1 className="text-xl font-bold text-gray-900 mb-2">Connect Jira</h1>
+        <h1 className="text-2xl font-medium text-gray-900 mb-2">Connect Jira</h1>
         <p className="text-sm text-gray-500">
           Link a Jira site that has Loop Runner for Jira installed. Its runs then use your API key and your pipelines,
           and show up in your Sessions.
@@ -51,7 +51,7 @@ export default function ConnectJiraPage() {
             <p className="text-xs text-gray-500">Works once, for 15 minutes (until {new Date(code.expires_at).toLocaleTimeString()}).</p>
           </div>
         ) : (
-          <button onClick={makeCode} className="bg-indigo-600 text-white text-sm px-3 py-1.5 rounded hover:bg-indigo-700">Make a code</button>
+          <button onClick={makeCode} className="bg-indigo-600 text-white text-sm px-3 py-1.5 rounded-full font-medium hover:bg-indigo-700">Make a code</button>
         )}
         {error && <p className="text-xs text-red-600">{error}</p>}
       </div>

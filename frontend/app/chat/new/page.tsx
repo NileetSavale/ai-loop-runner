@@ -30,7 +30,7 @@ export default function NewChatSession() {
 
   return (
     <div className="max-w-lg">
-      <h1 className="text-xl font-bold text-gray-900 mb-6">New Chat Session</h1>
+      <h1 className="text-2xl font-medium text-gray-900 mb-6">New Chat Session</h1>
       <p className="text-sm text-gray-500 mb-6">
         Set the repo and test command once. Then keep prompting features — each message
         runs a full loop and commits on pass.
@@ -60,7 +60,7 @@ export default function NewChatSession() {
         {error && <p className="text-sm text-red-600 bg-red-50 rounded px-3 py-2">{error}</p>}
 
         <button disabled={loading} type="submit"
-          className="w-full bg-indigo-600 text-white py-2 rounded hover:bg-indigo-700 disabled:opacity-50 font-medium">
+          className="w-full bg-indigo-600 text-white py-2 rounded-full font-medium hover:bg-indigo-700 disabled:opacity-50 font-medium">
           {loading ? "Creating..." : "Start Chat Session"}
         </button>
       </form>

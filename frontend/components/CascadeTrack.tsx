@@ -44,7 +44,7 @@ export function CascadeTrack({ steps, finalStatus }: { steps: CascadeStep[]; fin
   else third = ["active", "Starting over from the original code"];
 
   return (
-    <div className="border rounded-lg p-4 space-y-3">
+    <div className="border border-outline-variant/50 bg-surface-low rounded-2xl p-4 space-y-3">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-sm font-semibold text-gray-900">Cascade</h2>
         {cost > 0 && <span className="text-xs text-gray-400">scout and review: ${cost.toFixed(4)}</span>}

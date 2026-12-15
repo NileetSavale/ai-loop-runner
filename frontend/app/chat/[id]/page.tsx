@@ -12,7 +12,7 @@ export default async function ChatPage({ params }: { params: Promise<{ id: strin
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-xl font-bold text-gray-900">{session.name}</h1>
+        <h1 className="text-2xl font-medium text-gray-900">{session.name}</h1>
         <p className="text-xs text-gray-400 font-mono mt-0.5">
           {session.repo_path} · {session.verify_command} · {session.model}
         </p>

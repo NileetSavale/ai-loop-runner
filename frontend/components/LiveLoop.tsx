@@ -137,7 +137,7 @@ function IterationRow({ iter, model }: { iter: LiveIteration; model: string | nu
   const [showVerify, setShowVerify] = useState(true);
 
   return (
-    <div className="border rounded-lg p-4 space-y-2">
+    <div className="border border-outline-variant/50 bg-surface-low rounded-2xl p-4 space-y-2">
       <div className="flex items-center gap-3">
         {model && <span className="text-xs font-medium text-gray-700">{model}</span>}
         <span className="font-mono text-sm text-gray-500">#{iter.iteration_number}</span>

@@ -1,3 +1,62 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Material 3 colour roles seeded from indigo, as in the Flutter app (RGB channels, so opacity works) */
+:root {
+  --primary: 67 85 185;
+  --primary-strong: 41 60 160;
+  --on-primary: 255 255 255;
+  --primary-container: 222 224 255;
+  --primary-container-soft: 240 240 255;
+  --on-primary-container: 0 16 92;
+  --secondary-container: 224 225 249;
+  --on-secondary-container: 24 26 44;
+  --surface: 251 248 255;
+  --surface-lowest: 255 255 255;
+  --surface-container-low: 245 242 250;
+  --surface-container: 239 237 244;
+  --surface-container-high: 233 231 239;
+  --surface-container-highest: 227 225 233;
+  --on-surface: 27 27 33;
+  --on-surface-variant: 70 70 79;
+  --outline: 118 118 128;
+  --outline-variant: 198 197 208;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --primary: 186 195 255;
+    --primary-strong: 222 224 255;
+    --on-primary: 8 33 138;
+    --primary-container: 41 60 160;
+    --primary-container-soft: 30 36 82;
+    --on-primary-container: 222 224 255;
+    --secondary-container: 67 70 90;
+    --on-secondary-container: 224 225 249;
+    --surface: 18 19 24;
+    --surface-lowest: 13 14 19;
+    --surface-container-low: 27 27 33;
+    --surface-container: 31 31 37;
+    --surface-container-high: 41 41 47;
+    --surface-container-highest: 52 52 58;
+    --on-surface: 228 225 230;
+    --on-surface-variant: 198 197 208;
+    --outline: 144 144 154;
+    --outline-variant: 70 70 79;
+    color-scheme: dark;
+  }
+  /* Status colours: the pastel chips read as dark-on-light in both themes, so soften them a little in the dark */
+  .bg-green-100, .bg-green-50 { background-color: rgb(20 83 45 / 0.6); }
+  .bg-red-100, .bg-red-50 { background-color: rgb(127 29 29 / 0.55); }
+  .bg-blue-100, .bg-blue-50 { background-color: rgb(30 58 138 / 0.6); }
+  .bg-amber-100, .bg-amber-50, .bg-yellow-100, .bg-yellow-50 { background-color: rgb(120 53 15 / 0.55); }
+  .text-green-700, .text-green-600 { color: rgb(134 239 172); }
+  .text-red-700, .text-red-600, .text-red-500 { color: rgb(252 165 165); }
+  .text-blue-700, .text-blue-600 { color: rgb(147 197 253); }
+  .text-amber-700, .text-amber-600, .text-yellow-700 { color: rgb(252 211 77); }
+}
+
+body { background: rgb(var(--surface)); color: rgb(var(--on-surface)); }
+input, select, textarea { background: rgb(var(--surface-lowest)); color: rgb(var(--on-surface)); }

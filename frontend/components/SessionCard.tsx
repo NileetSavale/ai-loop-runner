@@ -8,13 +8,14 @@ export function SessionCard({ session }: { session: Session }) {
     : null;
 
   return (
-    <Link href={`/sessions/${session.id}`} className="block border rounded-lg p-4 hover:bg-gray-50 transition-colors">
-      <div className="flex items-center justify-between">
-        <span className="font-medium text-gray-900">{session.name}</span>
+    <Link href={`/sessions/${session.id}`}
+      className="block rounded-xl bg-surface-low border border-outline-variant/50 px-4 py-3 hover:bg-surface-container transition-colors">
+      <div className="flex items-center justify-between gap-3">
+        <span className="font-medium text-on-surface truncate">{session.name}</span>
         <StatusBadge status={session.status} />
       </div>
-      <div className="mt-1 text-sm text-gray-500 flex gap-4">
-        <span>{session.total_iterations} iter</span>
+      <div className="mt-1 text-sm text-on-surface-variant flex flex-wrap gap-x-4">
+        <span>{session.total_iterations} {session.total_iterations === 1 ? "attempt" : "attempts"}</span>
         <span>${session.total_cost_usd.toFixed(4)}</span>
         {duration && <span>{duration}s</span>}
         <span>{new Date(session.created_at).toLocaleDateString()}</span>

@@ -26,9 +26,14 @@ CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"  # no 0/O or 1/I, to read and 
 
 
 def linked_user(installation: str) -> str | None:
+    return (linked_account(installation) or (None, ""))[0]
+
+
+def linked_account(installation: str) -> tuple[str, str] | None:
+    """The account a Jira site is linked to: its user id and the email it was linked with."""
     with db_session() as db:
         link = db.exec(select(JiraLink).where(JiraLink.installation == installation)).first()
-        return link.user_id if link else None
+        return (link.user_id, link.user_label) if link else None
 
 
 def _person(user: dict) -> str:

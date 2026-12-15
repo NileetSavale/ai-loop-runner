@@ -47,7 +47,8 @@ export default function PipelinesPage() {
   const edit = (p: Pipeline, copy: boolean) => {
     setError("");
     setDraft({
-      name: copy ? `${p.name}-copy` : p.name, description: p.description ?? "", start: p.start ?? "",
+      // A colleague's "ana/strict" copies as "strict-copy"
+      name: copy ? `${p.name.split("/").pop()}-copy` : p.name, description: p.description ?? "", start: p.start ?? "",
       steps: (p.steps ?? []).map((s) => ({ ...s, edges: { ...s.edges }, options: { ...s.options } })), isNew: copy,
     });
   };
@@ -67,6 +68,16 @@ export default function PipelinesPage() {
     }
   };
 
+  const share = async (p: Pipeline) => {
+    setError("");
+    try {
+      await api.pipelines.share(p.name, !p.shared);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Couldn't change sharing");
+    }
+  };
+
   const remove = async (name: string) => {
     if (!confirm(`Delete the pipeline ${name}?`)) return;
     await api.pipelines.delete(name);
@@ -80,13 +91,15 @@ export default function PipelinesPage() {
           <h1 className="text-2xl font-medium text-gray-900">Pipelines</h1>
           <p className="text-sm text-gray-500 mt-1 max-w-2xl">
             How a run goes: which models try, who reviews, whether a person approves. Your pipelines show up wherever you
-            pick one, including in Jira once it's connected.
+            pick one, including in Jira once it's connected. Share one with your company, and colleagues on the same work
+            email can run it or copy it as a starting point.
           </p>
         </div>
         {!draft && <button onClick={() => { setError(""); setDraft(blank()); }}
           className="bg-indigo-600 text-white text-sm px-3 py-1.5 rounded-full font-medium hover:bg-indigo-700 shrink-0">New pipeline</button>}
       </div>
 
+      {!draft && error && <p className="text-sm text-red-600">{error}</p>}
       {draft ? <Editor draft={draft} setDraft={setDraft} error={error} saving={saving} onSave={save} onCancel={() => setDraft(null)} /> : (
         <div className="grid gap-3">
           {pipelines.map((p) => (
@@ -95,9 +108,14 @@ export default function PipelinesPage() {
                 <span className="font-medium text-gray-900">{p.name}</span>
                 {p.built_in && <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded">built in</span>}
                 {p.owned && <span className="text-xs bg-indigo-50 text-indigo-700 px-2 py-0.5 rounded">yours</span>}
+                {p.shared && <span className="text-xs bg-green-50 text-green-700 px-2 py-0.5 rounded">shared with your company</span>}
+                {p.shared_by && <span className="text-xs bg-amber-50 text-amber-700 px-2 py-0.5 rounded">shared by {p.shared_by}</span>}
                 <div className="ml-auto flex gap-3 text-xs">
+                  {p.owned && (p.can_share
+                    ? <button onClick={() => share(p)} className="text-indigo-600 hover:underline">{p.shared ? "Stop sharing" : "Share with my company"}</button>
+                    : <span className="text-gray-400" title="Sharing is for people signed in with a work email">Sharing needs a work email</span>)}
                   {p.owned && <button onClick={() => edit(p, false)} className="text-indigo-600 hover:underline">Edit</button>}
-                  {!p.error && <button onClick={() => edit(p, true)} className="text-indigo-600 hover:underline">Copy</button>}
+                  {!p.error && <button onClick={() => edit(p, true)} className="text-indigo-600 hover:underline">{p.shared_by ? "Copy to customise" : "Copy"}</button>}
                   {p.owned && <button onClick={() => remove(p.name)} className="text-red-500 hover:underline">Delete</button>}
                 </div>
               </div>

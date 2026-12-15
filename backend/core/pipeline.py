@@ -211,8 +211,91 @@ def user_names(user_id: str) -> list[str]:
         return sorted(p.name for p in db.exec(select(UserPipeline).where(UserPipeline.user_id == user_id)))
 
 
-def load_for(name: str, user_id: str | None) -> Pipeline:
-    """The pipeline a session of this person runs: one of theirs, else one on the server."""
+# Shared pipelines: a person shares one of theirs with their company, meaning everyone signed in with the same work
+# email domain. Colleagues see it as "owner/name" (the owner's email before the @): they can run it, or copy it to
+# change it; only the owner edits it. Public email domains share with no one.
+
+PUBLIC_DOMAINS = {"gmail.com", "googlemail.com", "outlook.com", "hotmail.com", "live.com", "msn.com", "yahoo.com",
+                  "icloud.com", "me.com", "mac.com", "aol.com", "proton.me", "protonmail.com", "gmx.com", "mail.com",
+                  "yandex.com", "zoho.com", "qq.com", "163.com"}
+
+
+def company(email: str | None) -> str | None:
+    """The company a person belongs to for sharing: their work email's domain, or None for a personal address."""
+    if not email or "@" not in email:
+        return None
+    domain = email.rsplit("@", 1)[1].strip().lower()
+    return None if domain in PUBLIC_DOMAINS else domain
+
+
+def _shared(domain: str | None, exclude_owner: str | None = None) -> dict[str, "object"]:
+    """Pipelines shared in this company, by their "owner/name" name."""
+    if not domain:
+        return {}
+    from database import get_session
+    from models import SharedPipeline, UserPipeline
+    from sqlmodel import select
+    with get_session() as db:
+        rows = db.exec(select(UserPipeline, SharedPipeline).where(
+            SharedPipeline.domain == domain, SharedPipeline.pipeline_id == UserPipeline.id)).all()
+    return {f"{share.owner_email.split('@')[0]}/{pipe.name}": (pipe, share) for pipe, share in rows
+            if pipe.user_id != exclude_owner}
+
+
+def shared_with(user_id: str | None, email: str | None) -> dict[str, str]:
+    """The pipelines colleagues share with this person: "owner/name" to the owner's email."""
+    return {name: share.owner_email for name, (_, share) in _shared(company(email), user_id).items()}
+
+
+def shared_names(user_id: str) -> set[str]:
+    """Which of this person's own pipelines they share."""
+    from database import get_session
+    from models import SharedPipeline, UserPipeline
+    from sqlmodel import select
+    with get_session() as db:
+        return set(db.exec(select(UserPipeline.name).where(
+            UserPipeline.user_id == user_id, SharedPipeline.pipeline_id == UserPipeline.id)).all())
+
+
+def set_shared(user_id: str, email: str | None, name: str, shared: bool) -> None:
+    """Share one of this person's pipelines with their company, or stop sharing it."""
+    from database import get_session
+    from models import SharedPipeline, UserPipeline
+    from sqlmodel import select
+    domain = company(email)
+    if shared and not domain:
+        raise PipelineError("sharing works with a work email: you signed in with a personal address, so there's no "
+                            "company to share with")
+    with get_session() as db:
+        row = db.exec(select(UserPipeline).where(UserPipeline.user_id == user_id, UserPipeline.name == name)).first()
+        if not row:
+            raise PipelineError(f"no pipeline {name!r} of yours")
+        share = db.get(SharedPipeline, row.id)
+        if shared and not share:
+            db.add(SharedPipeline(pipeline_id=row.id, owner_id=user_id, owner_email=email, domain=domain))
+        elif not shared and share:
+            db.delete(share)
+        db.commit()
+
+
+def load_for(name: str, user_id: str | None, email: str | None = None, check_company: bool = True) -> Pipeline:
+    """The pipeline a session of this person runs: one of theirs, one a colleague shares ("owner/name"), else one on
+    the server. check_company=False reloads a shared one a session already started with (after a restart)."""
+    if "/" in name:
+        import json
+        found = None
+        if check_company:
+            found = _shared(company(email), user_id).get(name)
+        else:
+            from database import get_session
+            from models import SharedPipeline
+            from sqlmodel import select
+            with get_session() as db:
+                domains = set(db.exec(select(SharedPipeline.domain)).all())
+            found = next((hit for d in domains if (hit := _shared(d).get(name))), None)
+        if not found:
+            raise PipelineError(f"no shared pipeline {name!r}")
+        return parse({**json.loads(found[0].document), "name": name}, f"the shared pipeline {name!r}")
     if user_id:
         from database import get_session
         from models import UserPipeline
@@ -225,8 +308,8 @@ def load_for(name: str, user_id: str | None) -> Pipeline:
     return load(name)
 
 
-def names_for(user_id: str | None) -> list[str]:
-    return sorted(set(names()) | set(user_names(user_id) if user_id else []))
+def names_for(user_id: str | None, email: str | None = None) -> list[str]:
+    return sorted(set(names()) | set(user_names(user_id) if user_id else []) | set(shared_with(user_id, email)))
 
 
 def save_for(user_id: str, name: str, doc: dict) -> Pipeline:
@@ -253,11 +336,13 @@ def save_for(user_id: str, name: str, doc: dict) -> Pipeline:
 
 def delete_for(user_id: str, name: str) -> None:
     from database import get_session
-    from models import UserPipeline
+    from models import SharedPipeline, UserPipeline
     from sqlmodel import select
     with get_session() as db:
         row = db.exec(select(UserPipeline).where(UserPipeline.user_id == user_id, UserPipeline.name == name)).first()
         if not row:
             raise PipelineError(f"no pipeline {name!r}")
+        if share := db.get(SharedPipeline, row.id):
+            db.delete(share)
         db.delete(row)
         db.commit()

@@ -106,6 +106,7 @@ export function createApi(base: string, getToken: () => Promise<string>) {
       list: () => get<Pipeline[]>("/pipelines"),
       save: (name: string, doc: PipelineDoc) => put<Pipeline>(`/pipelines/${encodeURIComponent(name)}`, doc),
       delete: (name: string) => del(`/pipelines/${encodeURIComponent(name)}`),
+      share: (name: string, shared: boolean) => put<{ name: string; shared: boolean }>(`/pipelines/${encodeURIComponent(name)}/sharing`, { shared }),
     },
     jira: {
       code: () => post<{ code: string; expires_at: string }>("/integrations/jira/code", {}),

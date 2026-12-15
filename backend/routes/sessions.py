@@ -169,10 +169,11 @@ async def create_session(body: SessionCreate, user: dict | None = Depends(get_op
     pipeline = None
     owner = user_id(user) if user else None  # their own pipelines are theirs to run
     if body.pipeline is not None:
-        if body.pipeline not in pipeline_names(owner):
+        email = user.get("email") if user else None  # colleagues' shared pipelines too
+        if body.pipeline not in pipeline_names(owner, email):
             raise HTTPException(status_code=400, detail=f"No pipeline {body.pipeline!r}")
         try:
-            pipeline = load_pipeline(body.pipeline, owner)
+            pipeline = load_pipeline(body.pipeline, owner, email)
         except PipelineError as e:
             raise HTTPException(status_code=400, detail=str(e))
     # The cheap model and the default reviewer are Claude models, so a pipeline using either needs a Claude main model

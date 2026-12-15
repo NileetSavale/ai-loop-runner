@@ -73,6 +73,16 @@ class UserPipeline(SQLModel, table=True):
     updated_at: datetime = Field(default_factory=datetime.utcnow)
 
 
+class SharedPipeline(SQLModel, table=True):
+    """One of a person's pipelines that colleagues (the same work email domain) can run or copy. Kept apart from
+    UserPipeline so sharing needs no change to that table."""
+    pipeline_id: str = Field(primary_key=True)  # UserPipeline.id
+    owner_id: str = Field(index=True)
+    owner_email: str
+    domain: str = Field(index=True)
+    shared_at: datetime = Field(default_factory=datetime.utcnow)
+
+
 class JiraLink(SQLModel, table=True):
     """A Jira site (its Forge installation) linked to a Loop Runner account: its runs are that person's."""
     id: str = Field(primary_key=True)

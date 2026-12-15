@@ -135,7 +135,7 @@ def resume_waiting(broadcast_for) -> list[str]:
         state, options = data["resume"], json.loads(events["run_options"].data)
         try:
             name = json.loads(events["pipeline"].data)["name"] if "pipeline" in events else None
-            pipeline = load_for(name, owner) if name else None
+            pipeline = load_for(name, owner, check_company=False) if name else None
         except PipelineError as e:
             _mark_session_failed(sid, f"Couldn't carry on after a restart: {e}")
             continue

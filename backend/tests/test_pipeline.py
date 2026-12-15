@@ -478,7 +478,7 @@ def test_startup_carries_on_waiting_runs_and_ends_runs_the_restart_killed(repo, 
         db.commit()
     started = []
     import core.pipeline
-    monkeypatch.setattr(core.pipeline, "load_for", lambda name, owner: parse(RESUMABLE))  # the run's own pipeline, "t"
+    monkeypatch.setattr(core.pipeline, "load_for", lambda name, owner, **_: parse(RESUMABLE))  # the run's own pipeline, "t"
     monkeypatch.setattr(workspace, "start_session", lambda session_id, send, **options: started.append((session_id, options)))
     carried = workspace.resume_waiting(lambda session_id: None)
     assert sid in carried and dead not in carried
@@ -486,3 +486,62 @@ def test_startup_carries_on_waiting_runs_and_ends_runs_the_restart_killed(repo, 
     assert options["open_pr"] and options["resume"]["waiting_id"] == waiting_id and options["resume"]["step"] == "ok"
     with db_session() as db:
         assert db.get(Session, dead).status == "failed"
+
+
+def test_a_shared_pipeline_is_for_colleagues_on_the_same_work_domain(monkeypatch):
+    import uuid
+    import auth
+    from fastapi.testclient import TestClient
+    from main import app
+    domain = f"acme-{uuid.uuid4().hex[:8]}.com"
+    people = {"ana": (f"user-{uuid.uuid4()}", f"ana@{domain}"), "bo": (f"user-{uuid.uuid4()}", f"bo@{domain}"),
+              "cy": (f"user-{uuid.uuid4()}", "cy@other-company.com"), "di": (f"user-{uuid.uuid4()}", "di@gmail.com")}
+    who = {"name": "ana"}
+    monkeypatch.setattr(auth, "resolve_user", lambda token: {"sub": people[who["name"]][0], "email": people[who["name"]][1]})
+    client = TestClient(app)
+    h = {"authorization": "Bearer t"}
+    doc = {"description": "strict", "start": "fix", "steps": {"fix": {"kind": "fix", "model": "cheap", "on_pass": "done", "on_fail": "done"}}}
+    assert client.put("/pipelines/strict", json=doc, headers=h).status_code == 200
+    assert client.put("/pipelines/strict/sharing", json={"shared": True}, headers=h).json() == {"name": "strict", "shared": True}
+    mine = {p["name"]: p for p in client.get("/pipelines", headers=h).json()}
+    assert mine["strict"]["shared"] is True and mine["strict"]["can_share"] is True
+
+    who["name"] = "bo"  # a colleague runs it as ana/strict, or copies it; it isn't theirs to edit
+    theirs = {p["name"]: p for p in client.get("/pipelines", headers=h).json()}
+    assert theirs["ana/strict"]["shared_by"] == f"ana@{domain}" and theirs["ana/strict"]["owned"] is False
+    assert theirs["ana/strict"]["description"] == "strict"
+    assert client.get("/pipelines/ana/strict", headers=h).status_code == 200
+    assert client.delete("/pipelines/ana/strict", headers=h).status_code in (404, 422)
+
+    who["name"] = "cy"  # another company doesn't see it
+    assert "ana/strict" not in {p["name"] for p in client.get("/pipelines", headers=h).json()}
+    assert client.get("/pipelines/ana/strict", headers=h).status_code == 404
+
+    who["name"] = "di"  # a personal address has no company to share with
+    assert client.put("/pipelines/mine", json=doc, headers=h).status_code == 200
+    refused = client.put("/pipelines/mine/sharing", json={"shared": True}, headers=h)
+    assert refused.status_code == 422 and "work email" in refused.json()["detail"]
+
+    who["name"] = "ana"  # stopping sharing takes it away from colleagues
+    client.put("/pipelines/strict/sharing", json={"shared": False}, headers=h)
+    who["name"] = "bo"
+    assert "ana/strict" not in {p["name"] for p in client.get("/pipelines", headers=h).json()}
+
+
+def test_a_linked_jira_site_sees_its_accounts_company_pipelines(monkeypatch):
+    import uuid
+    import auth
+    from core.pipeline import names_for, set_shared, save_for
+    from database import get_session as db_session
+    from models import JiraLink
+    domain = f"acme-{uuid.uuid4().hex[:8]}.com"
+    ana, bo = f"user-{uuid.uuid4()}", f"user-{uuid.uuid4()}"
+    doc = {"start": "fix", "steps": {"fix": {"kind": "fix", "model": "cheap", "on_pass": "done", "on_fail": "done"}}}
+    save_for(ana, "strict", doc)
+    set_shared(ana, f"ana@{domain}", "strict", True)
+    installation = f"ari:cloud:ecosystem::installation/{uuid.uuid4()}"
+    with db_session() as db:
+        db.add(JiraLink(id=str(uuid.uuid4()), installation=installation, user_id=bo, user_label=f"bo@{domain}"))
+        db.commit()
+    jira = auth.service_user(installation)  # bo's Jira site: its dropdown lists ana's shared pipeline
+    assert jira["sub"] == bo and "ana/strict" in names_for(jira["sub"], jira.get("email"))

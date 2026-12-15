@@ -158,6 +158,9 @@ export interface Pipeline {
   start?: string;
   built_in?: boolean;
   owned?: boolean;
+  shared?: boolean;          // one of yours that your company can use
+  shared_by?: string | null; // a colleague's, shared with your company: their email
+  can_share?: boolean;       // you signed in with a work email, so there's a company to share with
   steps?: PipelineStep[];
   error?: string;
 }

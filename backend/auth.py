@@ -31,9 +31,10 @@ def is_service(token: str | None) -> bool:
 
 def service_user(installation: str | None) -> dict:
     """Whose request the Jira server is making: the account linked to that Jira site, or the service itself."""
-    from routes.integrations import linked_user
-    linked = linked_user(installation) if installation else None
-    return {"sub": linked or SERVICE_USER, "service": True, "installation": installation}
+    from routes.integrations import linked_account
+    linked = linked_account(installation) if installation else None
+    user = {"sub": linked[0] if linked else SERVICE_USER, "service": True, "installation": installation}
+    return {**user, "email": linked[1]} if linked and linked[1] else user  # for their company's shared pipelines
 
 
 def _signing_keys() -> jwt.PyJWKClient:

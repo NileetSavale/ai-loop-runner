@@ -24,18 +24,19 @@ app = FastAPI(title="Loop Runner")
 
 # Added before CORS so CORS wraps it: browsers can't read a 429 without CORS headers
 app.add_middleware(BaseHTTPMiddleware, dispatch=rate_limit)
-LOCAL_SITE = os.getenv("CORS_ORIGIN", "http://localhost:3000")
+# The website's addresses, comma-separated (a hosted site can have its own domain and a vercel.app one)
+SITES = [o.strip() for o in os.getenv("CORS_ORIGIN", "http://localhost:3000").split(",") if o.strip()]
 app.add_middleware(
     CORSMiddleware,
     # The admin portal too, on this machine only: a hosted server runs on API keys and has its own login
-    allow_origins=[LOCAL_SITE, *([] if HOSTED else sorted(PORTAL_ORIGINS))],
+    allow_origins=[*SITES, *([] if HOSTED else sorted(PORTAL_ORIGINS))],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
 if not HOSTED:
-    app.add_middleware(PortalGuard, other_origins={LOCAL_SITE})  # added last, so it runs first
+    app.add_middleware(PortalGuard, other_origins=set(SITES))  # added last, so it runs first
 
 app.include_router(sessions_router)
 app.include_router(analytics_router)
